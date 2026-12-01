@@ -25,10 +25,10 @@ class DuoStorage:
 
         sql_statement_del = "DELETE FROM duo_data"
         sql_statement_insert = """
-                               INSERT INTO duo_data (id, p_recall, timestamp, delta, user_id, learning_language, \
+                               INSERT INTO duo_data (p_recall, timestamp, delta, user_id, learning_language, \
                                                      ui_language, lexeme_id, lexeme_string, history_seen, \
                                                      history_correct, session_seen, session_correct) \
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
                                """
 
         try:

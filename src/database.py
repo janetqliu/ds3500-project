@@ -17,20 +17,20 @@ def initialize_database(db_path):
     connection = get_connection(db_path)
 
     sql_statement = """
-    CREATE TABLE IF NOT EXISTS duo_table (
+    CREATE TABLE IF NOT EXISTS duo_data (
         id INTEGER PRIMARY KEY,
-        p_recall TEXT,
-        timestamp TIMESTAMP,
-        delta,
-        user_id,
-        learning_language,
-        ui_language,
-        lexeme_id,
-        lexeme_string,
-        history_seen,
-        history_correct,
-        session_seen,
-        session_correct
+        p_recall REAL,
+        timestamp INTEGER,
+        delta INTEGER,
+        user_id TEXT,
+        learning_language TEXT,
+        ui_language TEXT,
+        lexeme_id TEXT,
+        lexeme_string TEXT,
+        history_seen INTEGER,
+        history_correct INTEGER,
+        session_seen INTEGER,
+        session_correct INTEGER
     )
     """
 
