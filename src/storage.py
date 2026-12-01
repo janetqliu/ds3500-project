@@ -6,8 +6,9 @@ import pandas as pd
 from .database import get_connection, initialize_database
 
 logger = logging.getLogger(__name__)
-MOVIE_COLUMNS = ["title", "release_year", "rating", "genre"]
-
+DATA_COLUMNS = ["p_recall", "timestamp", "delta", "user_id", "learning_language",
+                "ui_language", "lexeme_id", "lexeme_string", "history_seen", "history_correct",
+                "session_seen", "session_correct"]
 
 class DuolingoStorage:
     def __init__(self, db_path="data/duoling_data.db"):
@@ -16,9 +17,8 @@ class DuolingoStorage:
 
     def save(self, df):
         """Replace all movie rows in one transaction."""
-        # TODO: Convert missing values to Python None for SQL NULL.
         clean = df.astype(object).where(pd.notna(df), None)
-        rows = clean[MOVIE_COLUMNS].itertuples(index=False, name=None)
+        rows = clean[DATA_COLUMNS].itertuples(index=False, name=None)
         # DELETE the old rows, then INSERT all rows from df.
 
         connection = get_connection(self.db_path)
@@ -41,12 +41,11 @@ class DuolingoStorage:
 
     def get(self):
         """Return the four movie columns as a DataFrame, ordered by id."""
-        # TODO: SELECT the four fields, fetch rows, and create the DataFrame.
         connection = get_connection(self.db_path)
         try:
-            fields = ", ".join(MOVIE_COLUMNS)
+            fields = ", ".join(DATA_COLUMNS)
             rows = connection.execute(f"SELECT {fields} FROM duoling_data ORDER BY id").fetchall()
-            return pd.DataFrame(rows, columns=MOVIE_COLUMNS)
+            return pd.DataFrame(rows, columns=DATA_COLUMNS)
         finally:
             connection.close()
 
@@ -57,19 +56,18 @@ class DuolingoStorage:
             raise ValueError("Select at least one column")
 
         for column in columns:
-            if column not in MOVIE_COLUMNS:
+            if column not in DATA_COLUMNS:
                 logger.error(f"Unsupported column: {column}")
                 raise ValueError(f"Unsupported column: {column}")
 
         selected_columns = ", ".join(["id"] + columns)
         connection = get_connection(self.db_path)
         try:
-            # TODO: SELECT selected_columns from movies, ordered by id.
             rows = connection.execute(f'SELECT {selected_columns} FROM duoling_data ORDER BY id LIMIT ?',
                                (limit,)).fetchall()
             # Use a placeholder for limit; fetch the rows.
             # Return a list of dictionaries and log at DEBUG.
-            logger.debug("Selected movies: columns=%s, returned_rows=%d", columns, len(rows))
+            logger.debug("Selected data: columns=%s, returned_rows=%d", columns, len(rows))
             return [dict(row) for row in rows]
         finally:
             connection.close()
@@ -85,14 +83,14 @@ class DuolingoStorage:
             connection.close()
 
     def query_data(self, columns, min_rating, limit):
-        """Return selected fields from matching movies using SQL."""
+        """Return selected fields from matching duoling_data using SQL."""
         # TODO: validate columns as in select_columns().
         if not columns:
             logger.error("Select at least one column")
             raise ValueError("Select at least one column")
 
         for column in columns:
-            if column not in MOVIE_COLUMNS:
+            if column not in DATA_COLUMNS:
                 logger.error(f"Unsupported column: {column}")
                 raise ValueError(f"Unsupported column: {column}")
 
