@@ -4,7 +4,6 @@ from pathlib import Path
 
 def get_connection(db_path):
     """Return a fresh connection with rows accessible by column name."""
-    # TODO: create the parent directory, connect, and set sqlite3.Row.
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(str(path))
@@ -14,12 +13,11 @@ def get_connection(db_path):
 
 def initialize_database(db_path):
     """Create the movie table if it does not exist."""
-    # TODO: create the movie table if needed, commit, and close the connection.
 
     connection = get_connection(db_path)
 
     sql_statement = """
-    CREATE TABLE IF NOT EXISTS movies (
+    CREATE TABLE IF NOT EXISTS duoling_data (
         id INTEGER PRIMARY KEY,
         title TEXT,
         release_year INTEGER,
