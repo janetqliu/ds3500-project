@@ -9,8 +9,8 @@ logger = logging.getLogger(__name__)
 MOVIE_COLUMNS = ["title", "release_year", "rating", "genre"]
 
 
-class MovieStorage:
-    def __init__(self, db_path="data/movies.db"):
+class DuolingoStorage:
+    def __init__(self, db_path="data/duoling_data.db"):
         self.db_path = db_path
         initialize_database(self.db_path)
 
@@ -23,14 +23,14 @@ class MovieStorage:
 
         connection = get_connection(self.db_path)
 
-        sql_statement_del = "DELETE FROM movies"
-        sql_statement_insert = "INSERT INTO movies (title, release_year, rating, genre) VALUES (?, ?, ?, ?)"
+        sql_statement_del = "DELETE FROM duoling_data"
+        sql_statement_insert = "INSERT INTO duoling_data (title, release_year, rating, genre) VALUES (?, ?, ?, ?)"
 
         try:
             connection.execute(sql_statement_del)
             connection.executemany(sql_statement_insert, rows)
             connection.commit()
-            logger.debug("Stored movies in SQLite: rows=%d", len(df))
+            logger.debug("Stored duoling_data in SQLite: rows=%d", len(df))
         except sqlite3.Error:
             connection.rollback()
             raise
@@ -45,7 +45,7 @@ class MovieStorage:
         connection = get_connection(self.db_path)
         try:
             fields = ", ".join(MOVIE_COLUMNS)
-            rows = connection.execute(f"SELECT {fields} FROM movies ORDER BY id").fetchall()
+            rows = connection.execute(f"SELECT {fields} FROM duoling_data ORDER BY id").fetchall()
             return pd.DataFrame(rows, columns=MOVIE_COLUMNS)
         finally:
             connection.close()
@@ -65,7 +65,7 @@ class MovieStorage:
         connection = get_connection(self.db_path)
         try:
             # TODO: SELECT selected_columns from movies, ordered by id.
-            rows = connection.execute(f'SELECT {selected_columns} FROM movies ORDER BY id LIMIT ?',
+            rows = connection.execute(f'SELECT {selected_columns} FROM duoling_data ORDER BY id LIMIT ?',
                                (limit,)).fetchall()
             # Use a placeholder for limit; fetch the rows.
             # Return a list of dictionaries and log at DEBUG.
@@ -74,17 +74,17 @@ class MovieStorage:
         finally:
             connection.close()
 
-    def count_movies(self):
-        """Return the number of stored movies using SQL COUNT(*)."""
+    def count_data(self):
+        """Return the number of stored duolingo data rows using SQL COUNT(*)."""
         connection = get_connection(self.db_path)
-        sql_statement = "SELECT COUNT(*) FROM movies"
+        sql_statement = "SELECT COUNT(*) FROM duoling_data"
         try:
             count = connection.execute(sql_statement).fetchone()[0]
             return count
         finally:
             connection.close()
 
-    def query_movies(self, columns, min_rating, limit):
+    def query_data(self, columns, min_rating, limit):
         """Return selected fields from matching movies using SQL."""
         # TODO: validate columns as in select_columns().
         if not columns:
@@ -100,13 +100,13 @@ class MovieStorage:
         connection = get_connection(self.db_path)
         selected_columns = ", ".join(["id"] + columns)
         # Sort by rating DESC then id ASC, and apply limit.
-        sql_statement = (f"SELECT {selected_columns} FROM movies "
+        sql_statement = (f"SELECT {selected_columns} FROM duoling_data "
                          "WHERE rating >= ? "
                          "ORDER BY rating DESC, id ASC "
                          "LIMIT ?")
         try:
             rows = connection.execute(sql_statement, (min_rating, limit)).fetchall()
-            logger.debug("Queried movies: columns=%s, returned_rows=%d", columns, len(rows))
+            logger.debug("Queried duoling_data: columns=%s, returned_rows=%d", columns, len(rows))
             return [dict(row) for row in rows]
         finally:
             connection.close()
