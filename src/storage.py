@@ -104,7 +104,7 @@ class DuoStorage:
         selected_columns = ", ".join(["id"] + columns)
         # Sort by rating DESC then id ASC, and apply limit.
         sql_statement = (f"SELECT {selected_columns} FROM duo_data "
-                         "WHERE language = ? "
+                         "WHERE learning_language = ? "
                          "ORDER BY id ASC "
                          "LIMIT ?")
         try:
