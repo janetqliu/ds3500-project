@@ -10,27 +10,32 @@ DATA_COLUMNS = ["p_recall", "timestamp", "delta", "user_id", "learning_language"
                 "ui_language", "lexeme_id", "lexeme_string", "history_seen", "history_correct",
                 "session_seen", "session_correct"]
 
-class DuolingoStorage:
-    def __init__(self, db_path="data/duoling_data.db"):
+class DuoStorage:
+    def __init__(self, db_path="data/duo_data.db"):
         self.db_path = db_path
         initialize_database(self.db_path)
 
     def save(self, df):
-        """Replace all movie rows in one transaction."""
+        """Replace all duolingo rows in one transaction."""
         clean = df.astype(object).where(pd.notna(df), None)
         rows = clean[DATA_COLUMNS].itertuples(index=False, name=None)
         # DELETE the old rows, then INSERT all rows from df.
 
         connection = get_connection(self.db_path)
 
-        sql_statement_del = "DELETE FROM duoling_data"
-        sql_statement_insert = "INSERT INTO duoling_data (title, release_year, rating, genre) VALUES (?, ?, ?, ?)"
+        sql_statement_del = "DELETE FROM duo_data"
+        sql_statement_insert = """
+                               INSERT INTO duo_data (id, p_recall, timestamp, delta, user_id, learning_language, \
+                                                     ui_language, lexeme_id, lexeme_string, history_seen, \
+                                                     history_correct, session_seen, session_correct) \
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
+                               """
 
         try:
             connection.execute(sql_statement_del)
             connection.executemany(sql_statement_insert, rows)
             connection.commit()
-            logger.debug("Stored duoling_data in SQLite: rows=%d", len(df))
+            logger.debug("Stored duo_data in SQLite: rows=%d", len(df))
         except sqlite3.Error:
             connection.rollback()
             raise
@@ -40,11 +45,11 @@ class DuolingoStorage:
             connection.close()
 
     def get(self):
-        """Return the four movie columns as a DataFrame, ordered by id."""
+        """Return the duolingo columns as a DataFrame, ordered by id."""
         connection = get_connection(self.db_path)
         try:
             fields = ", ".join(DATA_COLUMNS)
-            rows = connection.execute(f"SELECT {fields} FROM duoling_data ORDER BY id").fetchall()
+            rows = connection.execute(f"SELECT {fields} FROM duo_data ORDER BY id").fetchall()
             return pd.DataFrame(rows, columns=DATA_COLUMNS)
         finally:
             connection.close()
@@ -63,7 +68,7 @@ class DuolingoStorage:
         selected_columns = ", ".join(["id"] + columns)
         connection = get_connection(self.db_path)
         try:
-            rows = connection.execute(f'SELECT {selected_columns} FROM duoling_data ORDER BY id LIMIT ?',
+            rows = connection.execute(f'SELECT {selected_columns} FROM duo_data ORDER BY id LIMIT ?',
                                (limit,)).fetchall()
             # Use a placeholder for limit; fetch the rows.
             # Return a list of dictionaries and log at DEBUG.
@@ -75,15 +80,15 @@ class DuolingoStorage:
     def count_data(self):
         """Return the number of stored duolingo data rows using SQL COUNT(*)."""
         connection = get_connection(self.db_path)
-        sql_statement = "SELECT COUNT(*) FROM duoling_data"
+        sql_statement = "SELECT COUNT(*) FROM duo_data"
         try:
             count = connection.execute(sql_statement).fetchone()[0]
             return count
         finally:
             connection.close()
 
-    def query_data(self, columns, min_rating, limit):
-        """Return selected fields from matching duoling_data using SQL."""
+    def query_data(self, columns, lang, limit):
+        """Return selected fields from matching duolingo_data using SQL."""
         # TODO: validate columns as in select_columns().
         if not columns:
             logger.error("Select at least one column")
@@ -94,17 +99,17 @@ class DuolingoStorage:
                 logger.error(f"Unsupported column: {column}")
                 raise ValueError(f"Unsupported column: {column}")
 
-        # SELECT id plus those columns and filter by minimum rating.
+        # SELECT id plus those columns and filter by language.
         connection = get_connection(self.db_path)
         selected_columns = ", ".join(["id"] + columns)
         # Sort by rating DESC then id ASC, and apply limit.
-        sql_statement = (f"SELECT {selected_columns} FROM duoling_data "
-                         "WHERE rating >= ? "
-                         "ORDER BY rating DESC, id ASC "
+        sql_statement = (f"SELECT {selected_columns} FROM duo_data "
+                         "WHERE language = ? "
+                         "ORDER BY id ASC "
                          "LIMIT ?")
         try:
-            rows = connection.execute(sql_statement, (min_rating, limit)).fetchall()
-            logger.debug("Queried duoling_data: columns=%s, returned_rows=%d", columns, len(rows))
+            rows = connection.execute(sql_statement, (lang, limit)).fetchall()
+            logger.debug("Queried duo_data: columns=%s, returned_rows=%d", columns, len(rows))
             return [dict(row) for row in rows]
         finally:
             connection.close()

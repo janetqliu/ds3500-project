@@ -12,17 +12,25 @@ def get_connection(db_path):
 
 
 def initialize_database(db_path):
-    """Create the movie table if it does not exist."""
+    """Create the Duolingo Table if it does not exist."""
 
     connection = get_connection(db_path)
 
     sql_statement = """
-    CREATE TABLE IF NOT EXISTS duoling_data (
+    CREATE TABLE IF NOT EXISTS duo_table (
         id INTEGER PRIMARY KEY,
-        title TEXT,
-        release_year INTEGER,
-        rating REAL,
-        genre TEXT 
+        p_recall TEXT,
+        timestamp TIMESTAMP,
+        delta,
+        user_id,
+        learning_language,
+        ui_language,
+        lexeme_id,
+        lexeme_string,
+        history_seen,
+        history_correct,
+        session_seen,
+        session_correct
     )
     """
 

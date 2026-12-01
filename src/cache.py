@@ -5,7 +5,7 @@ import fakeredis
 
 logger = logging.getLogger(__name__)
 
-class MovieCache:
+class DuoCache:
     def __init__(self):
         self.client = fakeredis.FakeRedis(decode_responses=True)
 
