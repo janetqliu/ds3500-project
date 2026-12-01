@@ -6,11 +6,9 @@ class HealthResponse(BaseModel):
     version: str
 
 class DatasetInfo(BaseModel):
-    # TODO: id (int), filename (str), rows (int),
     id: int
     filename: str
     rows: int
-    # columns (int), column_names (list[str])
     columns: int
     column_names: list[str]
 
@@ -23,14 +21,9 @@ class MissingSettings(BaseModel):
     axis: str = "rows"
 
 class OutlierSettings(BaseModel):
-    # TODO: Define these fields and defaults:
-    # enabled: bool, default False
     enabled: bool = False
-    # columns: list[str], default an empty list using Field
     columns: list[str] = Field(default_factory=list)
-    # method: str, default "iqr"
     method: str = 'iqr'
-    # threshold: float, default 1.5
     threshold: float = 1.5
 
 class ProcessingSettings(BaseModel):
@@ -39,32 +32,24 @@ class ProcessingSettings(BaseModel):
     outliers: OutlierSettings = Field(default_factory=OutlierSettings)
 
 class ProcessConfig(BaseModel):
-    # TODO: Define these fields:
-    # validation: ValidationSettings
     validation: ValidationSettings = Field(default_factory=ValidationSettings)
-    # processing: ProcessingSettings
     processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
-    # Use Field(default_factory=ModelName) for each default.
 
 class ProcessingReport(BaseModel):
-    # TODO: Define these required fields without defaults:
-    # id: int
     id: int
-    # validation_rows_removed: int
     validation_rows_removed: int
-    # cleaning_report: dict[str, int]
     cleaning_report: dict[str, int]
 
-class MovieUploadInfo(BaseModel):
+class DuolingoUploadInfo(BaseModel):
     filename: str
     rows: int
     columns: int
     column_names: list[str]
 
-class MovieDataResponse(BaseModel):
+class DuolingoDataResponse(BaseModel):
     data: list[dict]
     total_rows: int
 
-class MovieProcessingReport(BaseModel):
+class DuolingoProcessingReport(BaseModel):
     validation_rows_removed: int
     cleaning_report: dict
