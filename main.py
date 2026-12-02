@@ -75,3 +75,27 @@ async def upload_data(file: UploadFile = File(...)):
         "columns": len(df.columns),
         "column_names": list(df.columns),
     }
+
+
+@app.get("/data", response_model=DuolingoDataResponse)
+def get_data(limit: int = Query(default=100, ge=1, le=1000)):
+    """Return up to limit stored rows and the total row count."""
+    data = storage.select_columns(DATA_COLUMNS, limit)
+    total_rows = storage.count_data()
+    logger.info(f"Retrieved data: returned_rows={len(data)}, total_rows={total_rows}")
+    return {"data": data, "total_rows": total_rows}
+
+
+@app.get("/data/search", response_model=list[dict])
+def search_data(
+    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    columns: list[str] = Query(default=["lexeme_string", "p_recall"]),
+    limit: int = Query(default=100, ge=1, le=1000),
+):
+    """Return selected columns for rows in one learning language."""
+    try:
+        results = storage.query_data(columns, lang, limit)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
+    return results
