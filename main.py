@@ -16,6 +16,10 @@ from src import (
 )
 from src.storage import DATA_COLUMNS
 
+# TODO:will uncomment once pipeline exists:
+# from src import DuolingoProcessingReport, ProcessConfig
+# from data_pipeline import create_cleaning_report, process_data, validate_dataframe
+
 setup_logging(verbose=True)
 logger = logging.getLogger(__name__)
 
@@ -80,6 +84,8 @@ async def upload_data(file: UploadFile = File(...)):
 @app.get("/data", response_model=DuolingoDataResponse)
 def get_data(limit: int = Query(default=100, ge=1, le=1000)):
     """Return up to limit stored rows and the total row count."""
+    # TODO: implement caching after DuoCache keys are udated to include limit parameter
+
     data = storage.select_columns(DATA_COLUMNS, limit)
     total_rows = storage.count_data()
     logger.info(f"Retrieved data: returned_rows={len(data)}, total_rows={total_rows}")
@@ -99,3 +105,47 @@ def search_data(
         raise HTTPException(status_code=400, detail=str(e))
     logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
     return results
+
+# TODO: will uncomment once pipeline exists
+# @app.post("/data/process", response_model=DuolingoProcessingReport)
+# def process_stored_data(config: ProcessConfig):
+#     """Validate and clean the stored data using the data_pipeline functions."""
+#     df = storage.get()
+#     if df.empty:
+#         logger.warning("Cannot process: no data stored")
+#         raise HTTPException(status_code=400, detail="No data is stored. Upload a CSV first.")
+#
+#     config_dict = config.model_dump()
+#     validation = config_dict["validation"]
+#
+#     missing_numeric = [c for c in validation["numeric_columns"] if c not in df.columns]
+#     if missing_numeric:
+#         logger.warning(f"Missing numeric columns: {missing_numeric}")
+#         raise HTTPException(status_code=400, detail=f"Missing required numeric columns: {missing_numeric}")
+#
+#     rows_before_validation = len(df)
+#     try:
+#         validated_df = validate_dataframe(
+#             df,
+#             validation["required_columns"],
+#             validation["numeric_columns"],
+#         )
+#         validation_removed = rows_before_validation - len(validated_df)
+#         validated_copy = validated_df.copy()
+#         processed_df = process_data(validated_df, config_dict)
+#         report = create_cleaning_report(validated_copy, processed_df)
+#     except ValueError as e:
+#         raise HTTPException(status_code=400, detail=str(e))
+#
+#     storage.save(processed_df)
+#     cache.invalidate()
+#     logger.info(
+#         f"Processed data: validation_removed={validation_removed}, "
+#         f"rows_before={report['rows_before']}, rows_after={report['rows_after']}"
+#     )
+#     return {
+#         "validation_rows_removed": validation_removed,
+#         "cleaning_report": report,
+#     }
+
+# TODO: add new feature endpoints 
