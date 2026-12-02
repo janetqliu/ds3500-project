@@ -33,3 +33,11 @@ class DuoCache:
         """Remove all cached language retrievals."""
         self.client.flushdb()
         logger.debug(f"Cache invalidated")
+
+    def get_key(self, key):
+        value = self.client.get(key)
+        logger.debug(f"Cache {'HIT' if value else 'MISS'}: {key}")
+        return json.loads(value) if value else None
+
+    def set_key(self, key, response, ex=90):
+        self.client.set(key, json.dumps(response), ex=ex)

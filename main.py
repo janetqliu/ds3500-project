@@ -13,6 +13,7 @@ from src import (
     HealthResponse,
     log_requests,
     setup_logging,
+    RecallByDayOfWeekResponse
 )
 from src.storage import DATA_COLUMNS
 
@@ -105,6 +106,22 @@ def search_data(
         raise HTTPException(status_code=400, detail=str(e))
     logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
     return results
+
+@app.get("/stats/recall-by-day-of-week", response_model=RecallByDayOfWeekResponse)
+def recall_by_day_of_week():
+    """Mean recall by day of week, per learning language and overall."""
+    key = "Duolingo:stats:recall_dow"
+    cached = cache.get_key(key)
+    if cached is not None:
+        return cached
+
+    if storage.count_data() == 0:
+        raise HTTPException(status_code=400, detail="No data is stored. Upload a CSV first.")
+
+    result = storage.recall_by_day_of_week()
+    cache.set_key(key, result)
+    logger.info(f"Computed recall by DOW: lang_rows={len(result['by_language'])}")
+    return result
 
 # TODO: will uncomment once pipeline exists
 # @app.post("/data/process", response_model=DuolingoProcessingReport)

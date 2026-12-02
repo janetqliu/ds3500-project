@@ -5,6 +5,11 @@ import requests
 import streamlit as st
 
 from api_client import fetch_records
+from charts import recall_by_dow_chart
+
+LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
+              "de": "German", "it": "Italian", "pt": "Portuguese"}
+
 
 logging.basicConfig(
     level=logging.DEBUG,
@@ -15,6 +20,26 @@ logger = logging.getLogger(__name__)
 
 st.title("Duolingo Language Learning Data Explorer")
 st.write("Explore summaries and trends from Duolingo's student learning trace data.")
+
+st.header("Does recall change by day of the week?")
+
+try:
+    result = fetch_records("/stats/recall-by-day-of-week")
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve day-of-week summary: {error}")
+    st.error("Cannot load day-of-week data. Check that the API is running.")
+    st.stop()
+
+if not result or not result.get("by_language"):
+    st.info("No data available yet. Upload a CSV first.")
+else:
+    dow = pd.DataFrame(result["by_language"])
+    dow["language"] = dow["learning_language"].map(LANG_NAMES)
+    dow_overall = pd.DataFrame(result["overall"])
+
+    st.altair_chart(recall_by_dow_chart(dow, dow_overall), use_container_width=True)
+    st.caption("Click a language in the legend to highlight it.")
+    logger.info(f"Displayed day-of-week chart: languages={dow['language'].nunique()}")
 
 # st.header("Which genres have the highest average ratings?")
 # min_movies = st.slider("Minimum movies per genre", 1, 6, 3)
