@@ -22,4 +22,5 @@ output/
 output2/
 
 # Data
-data/
+data/learning_traces.13m.csv
+data/*.db
