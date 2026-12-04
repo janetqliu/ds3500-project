@@ -1,29 +1,190 @@
-### project structure
+# Duolingo Language Learning Data Explorer
+
+## Application Description
+
+This application explores Duolingo's spaced-repetition learning traces: about 13 million records of learners practicing words in six languages (English, Spanish, French, German, Italian, Portuguese). Each record shows how often a learner had seen and answered a word correctly before a session, and what share of the word's appearances they recalled in that session (`p_recall`).
+
+The project has two parts:
+
+- **Backend (FastAPI, `main.py`):** accepts a CSV upload, stores it in a SQLite database, validates and cleans it through a configurable pipeline, and serves query and analysis endpoints. Responses are cached with `fakeredis` for 90 seconds, and the cache is cleared whenever the data changes. A middleware logs every request with its status and duration and adds an `X-Request-ID` header to each response.
+- **Frontend (Streamlit, `streamlit_app.py`):** calls the API and shows interactive Altair charts of the analysis results.
+
+The analysis features answer 4 questions:
+
+1. Does recall change by day of the week?
+2. How accurate are learners in each language, historically and within a session?
+3. Does recall improve the more times a learner has practiced a word?
+4. [Isha feature]
+
+## Project Structure
 
 ```
-.
-├── data/
-│   ├── dataset.csv
-├── data_pipeline/
-│   ├── loader
-│   ├── output
-│   ├── processor
-│   ├── validator
-│   ├── utils
-├── src/
-│   ├── init
-│   ├── cache
-│   ├── database
-│   ├── middleware
-│   ├── models
-│   ├── storage
-│   ├── utils
-├── tests/
-├── main.py
-├── streamlit_app.py
+ds3500-project/
+├── main.py                 # FastAPI app and all endpoints
+├── streamlit_app.py        # Streamlit dashboard
+├── api_client.py           # Helper for calling the API from Streamlit
+├── charts.py               # Altair chart builders
 ├── requirements.txt
-├── README.md
+├── .gitignore
+├── src/
+│   ├── __init__.py
+│   ├── models.py           # Pydantic request/response models
+│   ├── storage.py          # DuoStorage: SQLite reads, writes, and SQL aggregations
+│   ├── database.py         # Connection and table creation
+│   ├── cache.py            # DuoCache (fakeredis, 90 s TTL)
+│   ├── middleware.py       # Request logging and X-Request-ID
+│   └── utils.py            # Logging setup
+├── data_pipeline/
+│   ├── __init__.py
+│   ├── make_sample.py      # Builds the working sample from the full data file
+│   ├── data_loaders.py
+│   ├── data_validator.py
+│   ├── data_processor.py   # Duplicates, missing values, outliers, cleaning report
+│   └── data_output.py
+├── tests/
+│   ├── conftest.py         # Fixtures: test client, temp database, sample data
+│   └── test_api.py
+└── data/       
+│   └── dataset.csv         # A randomized sample of the full dataset
+└── team/ 
+│   ├── isha.md             # Starter files of our planned features
+│   ├── janet.md  
+│   ├── jasmine.md     
+│   └── richy.md        
 ```
 
-### important notes
-the file structure and functions should follow the mp3 file structure loosely but be modified to adapt to the new dataset. the dataset will be processed as a dataframe and stored in a sql database so any functions that expect a json should be modified. additionally, any api endpoints that aren't necessary can be removed.
+## Setup
+
+Requires **Python 3.10 or newer** (3.12 recommended). The macOS system Python 3.9 is not supported.
+
+```bash
+git clone https://github.com/janetqliu/ds3500-project.git
+cd ds3500-project
+
+python3.12 -m venv venv
+source venv/bin/activate          # Windows: venv\Scripts\activate
+
+pip install -r requirements.txt
+```
+
+## Running the App
+
+The backend and frontend must run at the same time, in two separate terminals.
+
+**Terminal 1 (backend):**
+
+```bash
+source venv/bin/activate
+python -m uvicorn main:app --reload
+```
+
+Wait for `Application startup complete`. The API is at http://127.0.0.1:8000 and the interactive docs are at http://127.0.0.1:8000/docs.
+
+**Terminal 2 (frontend):**
+
+```bash
+source venv/bin/activate
+python -m streamlit run streamlit_app.py
+```
+
+Open http://localhost:8501. If the dashboard says it can't load data, check that Terminal 1 is still running and that a CSV has been uploaded.
+
+### Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | App status and version |
+| POST | `/upload` | Upload a CSV (replaces stored data and clears the cache) |
+| GET | `/data?limit=` | Stored rows (1–1000) and the total row count |
+| GET | `/data/search?lang=&columns=&limit=` | Selected columns for one learning language |
+| POST | `/data/process` | Validate and clean stored data (duplicates, missing values, outliers) |
+| GET | `/stats/recall-by-day-of-week` | Mean recall by weekday, per language and overall |
+| GET | `/data/stats?lang=` | Record count and historical and session accuracy for one language |
+| GET | `/languages/recall-by-practice?lang=` | Average recall grouped by how many times the word was seen before |
+
+## Running Tests
+
+Run these from the project root, so that `main` and `src` can be imported:
+
+```bash
+python -m pytest                            
+```
+
+## Team Contributions
+
+### Shared base features
+
+The team built the core API together: CSV upload and validation, SQLite storage, `/data` and `/data/search`, the validation and cleaning pipeline (`/data/process`), request-logging middleware, and caching.
+
+**Tests:** the `/health`, `/upload`, `/data`, `/data/search`, and `/data/process` sections of `tests/test_api.py`.
+
+### Janet Liu: Recall by Day of Week
+
+**Question:** Does learners' recall change depending on the day of the week they practice?
+
+**Implementation:**
+
+- `GET /stats/recall-by-day-of-week` (`main.py`): returns mean `p_recall` and observation counts for each weekday, broken down by learning language and overall. It returns `400` if no data is stored, and results are cached.
+- `DuoStorage.recall_by_day_of_week()` (`src/storage.py`): converts Unix timestamps to a weekday in SQL (`strftime('%w', timestamp, 'unixepoch')`, UTC) and runs two `GROUP BY` aggregations, one per language and one overall.
+- `DayOfWeekRecall`, `LanguageDayOfWeekRecall`, and `RecallByDayOfWeekResponse` (`src/models.py`): response models.
+- `recall_by_dow_chart()` (`charts.py`) and a Streamlit section: an interactive line chart with one line per language, ordered Monday to Sunday, a dashed "All languages" overlay, and a clickable legend that highlights one language.
+
+**Tests** (`tests/test_api.py`):
+
+| Test | What it checks |
+|---|---|
+| `test_recall_by_dow_requires_data` | Returns 400 when no data has been uploaded |
+| `test_recall_by_dow_overall` | All 7 weekdays are present, counts total 9, and the duplicate row is counted. `AVG` skips the missing `p_recall` while `COUNT(*)` still counts that row |
+| `test_recall_by_dow_per_language` | Per-language means are correct (e.g. French on Monday = 0.75), and no row appears for a language/day pair with no data |
+| `test_recall_by_day_of_week_storage` | Storage-level test: 5 rows sharing one Thursday timestamp give a single Thursday group with mean 0.68 |
+
+### Richy: Historical Accuracy by Language
+
+**Question:** How accurate are learners in each language, across all past practice and within a session?
+
+**Implementation:**
+
+- `GET /data/stats?lang=` (`main.py`): returns the record count, historical accuracy, and session accuracy for one learning language. Results are cached.
+- `DuoStorage.query_stats()` (`src/storage.py`): computes `SUM(history_correct) / SUM(history_seen)` and `SUM(session_correct) / SUM(session_seen)` in SQL. `NULLIF` prevents division by zero, so a language with no data returns `null` instead of an error.
+- `historical_accuracy_by_language()` (`charts.py`): a bar chart of mean historical accuracy by language.
+
+**Tests** (`tests/test_api.py`):
+
+| Test | What it checks |
+|---|---|
+| `test_stats_for_language` | For Spanish: 5 records, historical accuracy 13/15, session accuracy 5/6 |
+| `test_stats_unknown_language` | An unknown language returns 0 records and `null` accuracies, not an error |
+
+### Jasmine: Recall by Practice
+
+**Question:** Does recall improve the more times a learner has seen a word?
+
+**Implementation:**
+
+- `GET /languages/recall-by-practice?lang=` (`main.py`): returns average recall per practice bucket for one language. It returns `404` for a language with no data and `422` if `lang` is missing. Results are cached.
+- `DuoStorage.recall_by_practice()` (`src/storage.py`): groups rows into buckets by `history_seen` (`1`, `2-3`, `4-7`, `8-15`, `16+`) with a SQL `CASE` expression, and returns each bucket's record count and average recall (rounded to 3 decimals), ordered from least to most practiced.
+
+**Tests** (`tests/test_api.py`):
+
+| Test | What it checks |
+|---|---|
+| `test_recall_by_practice_endpoint` | Spanish sample data gives the correct buckets, counts, and averages (`2-3`: 3 records, 1.0; `4-7`: 2 records, 0.75) |
+| `test_recall_by_practice_endpoint_unknown_language` | Returns 404 for a language with no data |
+| `test_recall_by_practice_endpoint_requires_lang` | Returns 422 when `lang` is missing |
+| `test_recall_by_practice_groups_and_averages` | Storage-level test: buckets appear in practice order (`1`, `4-7`, `16+`) with the correct counts and averages |
+| `test_recall_by_practice_unknown_language` | Storage returns an empty list for a language with no data |
+
+### Isha: [Feature name, TBD]
+
+**Question:** [TBD]
+
+**Implementation:**
+
+- [Endpoint and description]
+- [Storage/helper function]
+
+**Tests** (`tests/test_api.py`):
+
+| Test | What it checks |
+|---|---|
+| `[test_name]` | [TBD] |
