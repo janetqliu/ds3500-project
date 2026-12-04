@@ -242,4 +242,27 @@ class DuoStorage:
         finally:
             connection.close()
 
-
+    def recall_by_time(self, lang):
+        """Return average recall grouped by time since the word was last practiced, for one language."""
+        sql_statement = """
+            SELECT
+                CASE
+                    WHEN delta < 86400   THEN 'under 1 day'
+                    WHEN delta < 604800  THEN '1-7 days'
+                    WHEN delta < 2592000 THEN '1-4 weeks'
+                    ELSE '1 month+'
+                END AS time_since_practice,
+                ROUND(AVG(p_recall), 3) AS avg_recall,
+                COUNT(*)                AS records
+            FROM duo_data
+            WHERE learning_language = ?
+            GROUP BY time_since_practice
+            ORDER BY MIN(delta)
+        """
+        connection = get_connection(self.db_path)
+        try:
+            rows = connection.execute(sql_statement, (lang,)).fetchall()
+            logger.debug("Recall by time: lang=%s, buckets=%d", lang, len(rows))
+            return [dict(row) for row in rows]
+        finally:
+            connection.close()
