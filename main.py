@@ -199,7 +199,11 @@ def get_recall_by_practice(
     ),
 ):
     """Average recall grouped by how many times the word was practiced before."""
-    # TODO: add caching once the cache PR is merged
+    key = cache.make_key("recall-by-practice", lang=lang)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
     results = storage.recall_by_practice(lang)
     if not results:
         logger.warning(f"Language not found: {lang}")

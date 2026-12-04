@@ -20,8 +20,10 @@ def test_storage(tmp_path):
 
 @pytest.fixture
 def client(test_storage, monkeypatch):
+    test_cache = DuoCache()
+    test_cache.invalidate() 
     monkeypatch.setattr(main, "storage", test_storage)
-    monkeypatch.setattr(main, "cache", DuoCache())
+    monkeypatch.setattr(main, "cache", test_cache)
     with TestClient(main.app) as test_client:
         yield test_client
 
@@ -127,3 +129,26 @@ def storage(tmp_path):
     ]
     store.save(pd.DataFrame(rows, columns=DATA_COLUMNS))
     return store
+
+
+def to_csv_bytes(df):
+    return df.to_csv(index=False).encode("utf-8")
+
+
+@pytest.fixture
+def upload(client):
+    """Upload a DataFrame (or raw bytes) to /upload and return the response."""
+    def _upload(data, filename="data.csv", content_type="text/csv"):
+        content = to_csv_bytes(data) if isinstance(data, pd.DataFrame) else data
+        return client.post("/upload", files={"file": (filename, content, content_type)})
+    return _upload
+
+
+@pytest.fixture
+def wrong_columns_csv_bytes(sample_df):
+    return to_csv_bytes(sample_df.rename(columns={"p_recall": "recall"}))
+
+
+@pytest.fixture
+def header_only_csv_bytes(sample_df):
+    return to_csv_bytes(sample_df.head(0))
