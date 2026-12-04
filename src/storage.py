@@ -219,6 +219,27 @@ class DuoStorage:
             return [dict(row) for row in rows]
         finally:
             connection.close()
-   
+
+    def word_recall(self, lang, limit, min_records, order):
+        """Return words ranked by average recall for one language (asc = hardest first)."""
+        direction = "ASC" if order == "asc" else "DESC"
+        sql_statement = f"""
+            SELECT substr(lexeme_string, 1, instr(lexeme_string, '/') - 1) AS word,
+                   ROUND(AVG(p_recall), 3) AS avg_recall,
+                   COUNT(*)                AS records
+            FROM duo_data
+            WHERE learning_language = ?
+            GROUP BY word
+            HAVING COUNT(*) >= ?
+            ORDER BY avg_recall {direction}, records DESC
+            LIMIT ?
+        """
+        connection = get_connection(self.db_path)
+        try:
+            rows = connection.execute(sql_statement, (lang, min_records, limit)).fetchall()
+            logger.debug("Word recall: lang=%s, order=%s, returned_rows=%d", lang, order, len(rows))
+            return [dict(row) for row in rows]
+        finally:
+            connection.close()
 
 
