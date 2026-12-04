@@ -38,6 +38,7 @@ def health_check():
 @app.post("/upload", response_model=DuolingoUploadInfo)
 async def upload_data(file: UploadFile = File(...)):
     """Read a CSV upload and replace the stored Duolingo data."""
+
     suffix = Path(file.filename or "").suffix.lower()
     if suffix != ".csv":
         logger.warning(f"Unsupported file format: {suffix}")
@@ -74,6 +75,10 @@ async def upload_data(file: UploadFile = File(...)):
     storage.save(df)
     cache.invalidate()
     logger.info(f"Uploaded Duolingo data: filename={file.filename}, rows={len(df)}")
+
+    # Invalidate Cache
+    cache.invalidate()
+
     return {
         "filename": file.filename,
         "rows": len(df),
@@ -85,12 +90,22 @@ async def upload_data(file: UploadFile = File(...)):
 @app.get("/data", response_model=DuolingoDataResponse)
 def get_data(limit: int = Query(default=100, ge=1, le=1000)):
     """Return up to limit stored rows and the total row count."""
-    # TODO: implement caching after DuoCache keys are udated to include limit parameter
+
+    # Caching
+    key = cache.make_key("data", limit=limit)
+    cached = cache.get(key)
+    if cached is not None:
+        logger.info(f"Retrieved data: returned_rows={len(cached.get("data"))}, "
+                    f"total_rows={cached.get("total_rows")}")
+        return cached
 
     data = storage.select_columns(DATA_COLUMNS, limit)
     total_rows = storage.count_data()
     logger.info(f"Retrieved data: returned_rows={len(data)}, total_rows={total_rows}")
-    return {"data": data, "total_rows": total_rows}
+
+    response = {"data": data, "total_rows": total_rows}
+    cache.set(key, response)
+    return response
 
 
 @app.get("/data/search", response_model=list[dict])
