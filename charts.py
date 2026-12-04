@@ -58,7 +58,7 @@ def historical_accuracy_by_language(accuracy: pd.DataFrame) -> alt.Chart:
     chart = alt.Chart(accuracy).mark_bar(clip=True).encode(
         x=alt.X('learning_language:N', title='Learning Language', sort='-y'),
         y=alt.Y('historical_accuracy:Q',
-                scale=alt.Scale(domain=[0.80, 0.95], zero=False),
+                scale=alt.Scale(domain=[0.85, 0.95], zero=False),
                 axis=alt.Axis(format='.0%'),
                 title='Historical Accuracy'),
         y2=alt.Y2(datum=0.80),
@@ -75,3 +75,6 @@ def historical_accuracy_by_language(accuracy: pd.DataFrame) -> alt.Chart:
     )
 
     return chart
+
+# trendline to see which months the app is used the most (via rows)
+# or if there is sa trend of usage on certain times
