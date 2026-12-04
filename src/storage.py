@@ -144,6 +144,25 @@ class DuoStorage:
         finally:
             connection.close()
 
+    def query_stats(self, lang):
+        """Summarize accuracy across all records for one learning language."""
+        sql_statement = """
+                        SELECT COUNT(*) AS record_count, 
+                               1.0 * SUM(history_correct) / NULLIF(SUM(history_seen), 0)
+                                        AS historical_accuracy,
+                               1.0 * SUM(session_correct) / NULLIF(SUM(session_seen), 0)
+                                        AS session_accuracy
+                        FROM duo_data
+                        WHERE learning_language = ? \
+                        """
+
+        connection = get_connection(self.db_path)
+        try:
+            row = connection.execute(sql_statement, (lang,)).fetchone()
+            return {"language": lang, **dict(row)}
+        finally:
+            connection.close()
+            
     def recall_by_day_of_week(self):
             """Return mean p_recall and row counts by day of week, per language and overall."""
             dow_expr = "CAST(strftime('%w', timestamp, 'unixepoch') AS INTEGER)"
