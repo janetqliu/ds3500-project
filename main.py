@@ -168,17 +168,25 @@ def process_stored_data(config: ProcessConfig):
 
 #TODO: add new feature endpoints
 
-@app.get("/data/search", response_model=list[dict])
+@app.get("/data/stats", response_model=dict)
 def search_data(
-    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
 ):
-    columns = ['history_correct', 'history_seen',
-               'session_correct', 'session_seen']
 
-    """Return selected columns for rows in one learning language."""
+    # Caching
+    key = cache.make_key("data/stats", lang=lang)
+    if cache.get(key) is not None:
+        return cache.get(key)
+
+    # Query if Miss
     try:
-        results = storage.query_data(columns, lang)
+        stats = storage.query_stats(lang)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
-    return results
+    logger.info("Stats: lang=%s, record_count=%d", lang, stats["record_count"])
+    cache.set(key, stats)
+    return stats
