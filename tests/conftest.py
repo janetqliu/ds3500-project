@@ -1,0 +1,129 @@
+import io
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+import main
+from src import DuoStorage, DuoCache
+from src.storage import DATA_COLUMNS
+
+DAY = 86_400
+BASE_TS = 1362096000  # Friday, 2013-03-01 00:00 UTC
+
+
+@pytest.fixture
+def test_storage(tmp_path):
+    return DuoStorage(tmp_path / "test_duo_data.db")
+
+
+@pytest.fixture
+def client(test_storage, monkeypatch):
+    monkeypatch.setattr(main, "storage", test_storage)
+    monkeypatch.setattr(main, "cache", DuoCache())
+    with TestClient(main.app) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def sample_df():
+    """Small Duolingo-style dataset: 3 languages, several weekdays,
+    one exact duplicate row, and one row with a missing p_recall."""
+    rows = [
+        # p_recall, timestamp, delta, user_id, learning_language, ui_language,
+        # lexeme_id, lexeme_string, history_seen, history_correct, session_seen, session_correct
+        (1.0,  BASE_TS,           3600,   "u1", "es", "en", "lx01", "hola/hola<itj>",          2,  2, 1, 1),
+        (0.5,  BASE_TS + 1 * DAY, 86400,  "u1", "es", "en", "lx02", "gato/gato<n><m><sg>",     5,  4, 2, 1),
+        (1.0,  BASE_TS + 2 * DAY, 7200,   "u2", "fr", "en", "lx03", "chat/chat<n><m><sg>",     3,  3, 1, 1),
+        (0.75, BASE_TS + 3 * DAY, 172800, "u2", "fr", "en", "lx04", "pomme/pomme<n><f><sg>",   8,  6, 4, 3),
+        (1.0,  BASE_TS + 4 * DAY, 600,    "u3", "de", "en", "lx05", "hund/hund<n><m><sg>",     1,  1, 2, 2),
+        (0.0,  BASE_TS + 5 * DAY, 259200, "u3", "de", "en", "lx06", "apfel/apfel<n><m><sg>",  12,  9, 1, 0),
+        (1.0,  BASE_TS + 6 * DAY, 1800,   "u4", "es", "en", "lx07", "agua/agua<n><f><sg>",     4,  4, 1, 1),
+        (None, BASE_TS + 6 * DAY, 900,    "u4", "es", "en", "lx08", "leche/leche<n><f><sg>",   2,  1, 1, 1),
+        (1.0,  BASE_TS,           3600,   "u1", "es", "en", "lx01", "hola/hola<itj>",          2,  2, 1, 1),  # duplicate
+    ]
+    return pd.DataFrame(rows, columns=DATA_COLUMNS)
+
+
+@pytest.fixture
+def sample_csv_bytes(sample_df):
+    buffer = io.StringIO()
+    sample_df.to_csv(buffer, index=False)
+    return buffer.getvalue().encode("utf-8")
+
+
+@pytest.fixture
+def uploaded_data(client, sample_csv_bytes):
+    response = client.post(
+        "/upload",
+        files={"file": ("sample_duolingo.csv", sample_csv_bytes, "text/csv")},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+@pytest.fixture
+def processing_body():
+    return {
+        "validation": {
+            "required_columns": DATA_COLUMNS,
+            "numeric_columns": [
+                "p_recall", "timestamp", "delta",
+                "history_seen", "history_correct",
+                "session_seen", "session_correct",
+            ],
+        },
+        "processing": {
+            "remove_duplicates": True,
+            "missing": {"enabled": True, "axis": "rows"},
+            "outliers": {
+                "enabled": True,
+                "columns": ["history_seen"],
+                "method": "iqr",
+                "threshold": 1.5,
+            },
+        },
+    }
+
+
+@pytest.fixture
+def sample_txt_bytes():
+    return b"This is not a CSV file."
+
+
+@pytest.fixture
+def empty_csv_bytes():
+    return b""
+
+def make_row(lang, history_seen, p_recall):
+    """Make one fake Duolingo row (only the columns this feature uses matter)."""
+    return {
+        "p_recall": p_recall,
+        "timestamp": 1362076081,
+        "delta": 100,
+        "user_id": "u:test",
+        "learning_language": lang,
+        "ui_language": "en",
+        "lexeme_id": "abc",
+        "lexeme_string": "word/word<n>",
+        "history_seen": history_seen,
+        "history_correct": history_seen,
+        "session_seen": 1,
+        "session_correct": 1,
+    }
+
+
+@pytest.fixture
+def storage(tmp_path):
+    """A storage object w/ a small test database (not the real one)."""
+    store = DuoStorage(db_path=tmp_path / "test.db")
+    rows = [
+        make_row("es", 1, 0.5),   
+        make_row("es", 1, 1.0),   
+        make_row("es", 5, 1.0),   
+        make_row("es", 20, 0.9),  
+        make_row("fr", 2, 0.0),   
+    ]
+    store.save(pd.DataFrame(rows, columns=DATA_COLUMNS))
+    return store
