@@ -1,0 +1,47 @@
+import altair as alt
+import pandas as pd
+
+DOW_ORDER = ["Monday", "Tuesday", "Wednesday", "Thursday",
+             "Friday", "Saturday", "Sunday"]
+
+
+def recall_by_dow_chart(dow: pd.DataFrame, dow_overall: pd.DataFrame) -> alt.LayerChart:
+    """Per-language mean recall by day of week, with an overall average overlay."""
+    dow_languages = sorted(dow["language"].dropna().unique())
+    dow_select = alt.selection_point(fields=["language"], bind="legend")
+
+    x_enc = alt.X("day_of_week:O", sort=DOW_ORDER, title="Day of Week",
+                  axis=alt.Axis(labelAngle=0))
+    y_enc = alt.Y("mean_recall:Q", scale=alt.Scale(zero=False, padding=20),
+                  axis=alt.Axis(format=".1%"), title="Mean Recall")
+
+    lang_lines = alt.Chart(dow).mark_line(point=True, strokeWidth=2.5).encode(
+        x=x_enc,
+        y=y_enc,
+        color=alt.Color("language:N", title="Learning Language",
+                        scale=alt.Scale(domain=dow_languages)),
+        opacity=alt.condition(dow_select, alt.value(1), alt.value(0.15)),
+        tooltip=["language:N", "day_of_week:N",
+                 alt.Tooltip("mean_recall:Q", format=".2%"),
+                 alt.Tooltip("n_obs:Q", format=",")],
+    ).add_params(dow_select)
+
+    overall_line = alt.Chart(dow_overall).mark_line(
+        color="black", strokeWidth=2,
+        point=alt.OverlayMarkDef(color="black", filled=True, size=40),
+    ).encode(
+        x=x_enc,
+        y=y_enc,
+        strokeDash=alt.StrokeDash(
+            "series:N",
+            scale=alt.Scale(domain=["All languages"], range=[[6, 4]]),
+            legend=alt.Legend(title=None, symbolType="circle"),
+        ),
+        tooltip=[alt.Tooltip("day_of_week:N", title="Day"),
+                 alt.Tooltip("mean_recall:Q", format=".2%", title="Overall Mean Recall"),
+                 alt.Tooltip("n_obs:Q", format=",", title="Observations")],
+    ).transform_calculate(series="'All languages'")
+
+    return (lang_lines + overall_line).properties(
+        title="Mean Recall by Day of Week", height=300
+    )
