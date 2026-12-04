@@ -151,3 +151,14 @@ def process_stored_data(config: ProcessConfig):
     }
 
 #TODO: add new feature endpoints 
+
+@app.get("/languages/{lang}/recall-by-practice", response_model=list[dict])
+def get_recall_by_practice(lang: str):
+    """Average recall grouped by how many times the word was practiced before."""
+    # TODO: add caching once the cache PR is merged
+    results = storage.recall_by_practice(lang)
+    if not results:
+        logger.warning(f"Language not found: {lang}")
+        raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
+    logger.info(f"Retrieved recall by practice: lang={lang}, buckets={len(results)}")
+    return results

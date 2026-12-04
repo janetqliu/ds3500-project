@@ -113,3 +113,30 @@ class DuoStorage:
             return [dict(row) for row in rows]
         finally:
             connection.close()
+            
+    def recall_by_practice(self, lang):
+        """Average recall grouped by how many times the word was seen before, for one language."""
+        # group rows by how many tiems the learner had seen the word before
+        sql_statement = """
+            SELECT
+                CASE
+                    WHEN history_seen <= 1 THEN '1'
+                    WHEN history_seen <= 3 THEN '2-3'
+                    WHEN history_seen <= 7 THEN '4-7'
+                    WHEN history_seen <= 15 THEN '8-15'
+                    ELSE '16+'
+                END AS times_seen,
+                COUNT(*) AS records,
+                ROUND(AVG(p_recall), 3) AS avg_recall
+            FROM duo_data
+            WHERE learning_language = ?
+            GROUP BY times_seen
+            ORDER BY MIN(history_seen)
+        """
+        connection = get_connection(self.db_path)
+        try:
+            rows = connection.execute(sql_statement, (lang,)).fetchall()
+            logger.debug("Recall by practice: lang=%s, buckets=%d", lang, len(rows))
+            return [dict(row) for row in rows]
+        finally:
+            connection.close()
