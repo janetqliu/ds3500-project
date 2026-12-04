@@ -17,8 +17,6 @@ from src import (
 )
 
 from src.storage import DATA_COLUMNS
-
-# TODO:will uncomment once pipeline exists:
 from src import DuolingoProcessingReport, ProcessConfig
 from data_pipeline import create_cleaning_report, process_data, validate_dataframe
 
@@ -110,7 +108,11 @@ def get_data(limit: int = Query(default=100, ge=1, le=1000)):
 
 @app.get("/data/search", response_model=list[dict])
 def search_data(
-    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
     columns: list[str] = Query(default=["lexeme_string", "p_recall"]),
     limit: int = Query(default=100, ge=1, le=1000),
 ):
@@ -134,7 +136,7 @@ def recall_by_day_of_week():
         raise HTTPException(status_code=400, detail="No data is stored. Upload a CSV first.")
 
     result = storage.recall_by_day_of_week()
-    cache.set_key(key, result)
+    cache.set(key, result)
     logger.info(f"Computed recall by DOW: lang_rows={len(result['by_language'])}")
     return result
 
@@ -184,8 +186,14 @@ def process_stored_data(config: ProcessConfig):
 
 #TODO: add new feature endpoints 
 
-@app.get("/languages/{lang}/recall-by-practice", response_model=list[dict])
-def get_recall_by_practice(lang: str):
+@app.get("/languages/recall-by-practice", response_model=list[dict])
+def get_recall_by_practice(
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
+):
     """Average recall grouped by how many times the word was practiced before."""
     # TODO: add caching once the cache PR is merged
     results = storage.recall_by_practice(lang)
