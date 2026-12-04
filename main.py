@@ -225,12 +225,17 @@ def check_language(lang):
         logger.warning(f"Language not found: {lang}")
         raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
 
-
 @app.get("/languages", response_model=list[dict])
 def get_languages():
     """Record count, learner count, and average recall for each learning language."""
-    # TODO: add caching once the cache PR is merged
+    key = cache.make_key("languages")
+    cached = cache.get(key)
+    if cached is not None:
+        logger.info("Retrieved language summary from cache")
+        return cached
+
     results = storage.language_summary()
+    cache.set(key, results)
     logger.info(f"Retrieved language summary: languages={len(results)}")
     return results
 
@@ -243,9 +248,15 @@ def get_words(
     order: str = Query(default="asc", pattern="^(asc|desc)$"),
 ):
     """Words ranked by average recall: asc = hardest first, desc = easiest first."""
+    key = cache.make_key("words", lang=lang, limit=limit, min_records=min_records, order=order)
+    cached = cache.get(key)
+    if cached is not None:
+        logger.info(f"Retrieved words from cache: lang={lang}, order={order}")
+        return cached
+
     check_language(lang)
-    # TODO: add caching once the cache PR is merged
     results = storage.word_recall(lang, limit, min_records, order)
+    cache.set(key, results)
     logger.info(f"Retrieved words: lang={lang}, order={order}, returned_rows={len(results)}")
     return results
 
@@ -253,8 +264,14 @@ def get_words(
 @app.get("/languages/{lang}/recall-by-time", response_model=list[dict])
 def get_recall_by_time(lang: str):
     """Average recall grouped by time since the word was last practiced."""
+    key = cache.make_key("recall_by_time", lang=lang)
+    cached = cache.get(key)
+    if cached is not None:
+        logger.info(f"Retrieved recall by time from cache: lang={lang}")
+        return cached
+
     check_language(lang)
-    # TODO: add caching once the cache PR is merged
     results = storage.recall_by_time(lang)
+    cache.set(key, results)
     logger.info(f"Retrieved recall by time: lang={lang}, buckets={len(results)}")
     return results
