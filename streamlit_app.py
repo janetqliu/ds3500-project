@@ -5,7 +5,7 @@ import requests
 import streamlit as st
 
 from api_client import fetch_records
-from charts import recall_by_dow_chart
+from charts import recall_by_dow_chart, historical_accuracy_by_language
 
 LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
               "de": "German", "it": "Italian", "pt": "Portuguese"}
@@ -40,6 +40,25 @@ else:
     st.altair_chart(recall_by_dow_chart(dow, dow_overall), use_container_width=True)
     st.caption("Click a language in the legend to highlight it.")
     logger.info(f"Displayed day-of-week chart: languages={dow['language'].nunique()}")
+
+st.header("How does historical accuracy vary by language?")
+
+try:
+    stats = [
+        fetch_records("/data/stats", {"lang": lang})
+        for lang in LANG_NAMES
+    ]
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve historical accuracy: {error}")
+    st.error("Cannot load historical accuracy data. Check that the API is running.")
+    st.stop()
+
+accuracy_df = pd.DataFrame(stats).dropna(subset=["historical_accuracy"])
+if accuracy_df.empty:
+    st.info("No historical accuracy data available yet.")
+else:
+    accuracy_df["learning_language"] = accuracy_df["language"].map(LANG_NAMES)
+    st.altair_chart(historical_accuracy_by_language(accuracy_df), use_container_width=True)
 
 # st.header("Which genres have the highest average ratings?")
 # min_movies = st.slider("Minimum movies per genre", 1, 6, 3)

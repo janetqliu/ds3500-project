@@ -23,7 +23,7 @@ from data_pipeline import create_cleaning_report, process_data, validate_datafra
 setup_logging(verbose=True)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Duolingo Learning API", version="1.0.0")
+app = FastAPI(title="Duolingo Learning API", version="1.0.0", telemetry={"logs": False})
 app.middleware("http")(log_requests)
 storage = DuoStorage()
 cache = DuoCache()
