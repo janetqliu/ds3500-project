@@ -76,16 +76,12 @@ async def upload_data(file: UploadFile = File(...)):
     cache.invalidate()
     logger.info(f"Uploaded Duolingo data: filename={file.filename}, rows={len(df)}")
 
-    # Invalidate Cache
-    cache.invalidate()
-
     return {
         "filename": file.filename,
         "rows": len(df),
         "columns": len(df.columns),
         "column_names": list(df.columns),
     }
-
 
 @app.get("/data", response_model=DuolingoDataResponse)
 def get_data(limit: int = Query(default=100, ge=1, le=1000)):
@@ -95,8 +91,7 @@ def get_data(limit: int = Query(default=100, ge=1, le=1000)):
     key = cache.make_key("data", limit=limit)
     cached = cache.get(key)
     if cached is not None:
-        logger.info(f"Retrieved data: returned_rows={len(cached.get("data"))}, "
-                    f"total_rows={cached.get("total_rows")}")
+        logger.info(f"Retrieved data: returned_rows={len(cached.get('data'))} | total_rows={cached.get('total_rows')}")
         return cached
 
     data = storage.select_columns(DATA_COLUMNS, limit)
@@ -110,23 +105,38 @@ def get_data(limit: int = Query(default=100, ge=1, le=1000)):
 
 @app.get("/data/search", response_model=list[dict])
 def search_data(
-    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
     columns: list[str] = Query(default=["lexeme_string", "p_recall"]),
     limit: int = Query(default=100, ge=1, le=1000),
 ):
     """Return selected columns for rows in one learning language."""
+
+    # Caching
+    key = cache.make_key("search", lang=lang, columns=columns, limit=limit)
+    cached = cache.get(key)
+
+    if cached is not None:
+        logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(cached)}")
+        return cached
     try:
         results = storage.query_data(columns, lang, limit)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
+    cache.set(key, results)
     return results
 
 @app.get("/stats/recall-by-day-of-week", response_model=RecallByDayOfWeekResponse)
 def recall_by_day_of_week():
     """Mean recall by day of week, per learning language and overall."""
-    key = "Duolingo:stats:recall_dow"
-    cached = cache.get_key(key)
+
+    # Caching
+    key = cache.make_key("recall-by-day-of-week")
+    cached = cache.get(key)
     if cached is not None:
         return cached
 
@@ -134,7 +144,7 @@ def recall_by_day_of_week():
         raise HTTPException(status_code=400, detail="No data is stored. Upload a CSV first.")
 
     result = storage.recall_by_day_of_week()
-    cache.set_key(key, result)
+    cache.set(key, result)
     logger.info(f"Computed recall by DOW: lang_rows={len(result['by_language'])}")
     return result
 
@@ -184,17 +194,27 @@ def process_stored_data(config: ProcessConfig):
 
 #TODO: add new feature endpoints 
 
-@app.get("/languages/{lang}/recall-by-practice", response_model=list[dict])
-def get_recall_by_practice(lang: str):
+@app.get("/languages/recall-by-practice", response_model=list[dict])
+def get_recall_by_practice(
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
+):
     """Average recall grouped by how many times the word was practiced before."""
-    # TODO: add caching once the cache PR is merged
+    key = cache.make_key("recall-by-practice", lang=lang)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
     results = storage.recall_by_practice(lang)
     if not results:
         logger.warning(f"Language not found: {lang}")
         raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
     logger.info(f"Retrieved recall by practice: lang={lang}, buckets={len(results)}")
+    cache.set(key, results)
     return results
-#TODO: add new feature endpoints
 
 @app.get("/data/stats", response_model=dict)
 def search_data(

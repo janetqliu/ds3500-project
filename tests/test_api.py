@@ -1,0 +1,275 @@
+import pandas as pd
+import pytest
+
+from src.storage import DATA_COLUMNS
+
+ALL_DAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
+
+
+# ---------- /health and middleware ----------
+
+def test_health(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["status"] == "ok"
+
+
+def test_responses_include_request_id(client):
+    response = client.get("/health")
+    assert len(response.headers["X-Request-ID"]) == 8
+
+
+# ---------- /upload ----------
+
+def test_upload(uploaded_data):
+    assert uploaded_data["rows"] == 9
+    assert uploaded_data["columns"] == len(DATA_COLUMNS)
+    assert uploaded_data["column_names"] == DATA_COLUMNS
+
+
+def test_upload_accepts_reordered_columns(upload, sample_df):
+    response = upload(sample_df[DATA_COLUMNS[::-1]])
+    assert response.status_code == 200
+    assert response.json()["column_names"] == DATA_COLUMNS
+
+
+def test_upload_rejects_non_csv(upload, sample_txt_bytes):
+    response = upload(sample_txt_bytes, filename="sample.txt", content_type="text/plain")
+    assert response.status_code == 400
+    assert "Unsupported file format" in response.json()["detail"]
+
+
+def test_upload_rejects_empty_csv(upload, empty_csv_bytes):
+    response = upload(empty_csv_bytes)
+    assert response.status_code == 400
+    assert "empty" in response.json()["detail"]
+
+
+def test_upload_rejects_wrong_columns(upload, wrong_columns_csv_bytes):
+    response = upload(wrong_columns_csv_bytes)
+    assert response.status_code == 400
+    assert "exactly these columns" in response.json()["detail"]
+
+
+def test_upload_rejects_header_only_csv(upload, header_only_csv_bytes):
+    response = upload(header_only_csv_bytes)
+    assert response.status_code == 400
+    assert "no data rows" in response.json()["detail"]
+
+
+# ---------- /data ----------
+
+def test_get_data_empty_store(client):
+    assert client.get("/data").json() == {"data": [], "total_rows": 0}
+
+
+def test_get_data_returns_all_rows(client, uploaded_data):
+    body = client.get("/data").json()
+    assert body["total_rows"] == 9
+    assert len(body["data"]) == 9
+
+
+def test_get_data_respects_limit(client, uploaded_data):
+    body = client.get("/data", params={"limit": 3}).json()
+    assert len(body["data"]) == 3
+    assert body["total_rows"] == 9
+    assert set(body["data"][0]) == {"id", *DATA_COLUMNS}
+
+
+@pytest.mark.parametrize("limit", [0, 1001])
+def test_get_data_rejects_out_of_range_limit(client, limit):
+    assert client.get("/data", params={"limit": limit}).status_code == 422
+
+
+def test_get_data_is_cached_until_next_upload(client, upload, test_storage, uploaded_data, sample_df):
+    assert client.get("/data").json()["total_rows"] == 9
+
+    # Change the database behind the API's back: the cached response is still served
+    test_storage.save(sample_df.head(2))
+    assert client.get("/data").json()["total_rows"] == 9
+
+    # A real upload invalidates the cache
+    upload(sample_df.head(2))
+    assert client.get("/data").json()["total_rows"] == 2
+
+
+# ---------- /data/search ----------
+
+def test_search_filters_by_language(client, uploaded_data):
+    rows = client.get("/data/search", params={"lang": "es"}).json()
+    assert len(rows) == 5
+    assert all(set(row) == {"id", "lexeme_string", "p_recall"} for row in rows)
+
+
+def test_search_custom_columns_and_limit(client, uploaded_data):
+    params = {"lang": "fr", "columns": ["user_id", "delta"], "limit": 1}
+    rows = client.get("/data/search", params=params).json()
+    assert rows == [{"id": 3, "user_id": "u2", "delta": 7200}]
+
+
+def test_search_rejects_unknown_column(client, uploaded_data):
+    response = client.get("/data/search", params={"lang": "es", "columns": ["not_a_column"]})
+    assert response.status_code == 400
+    assert "Unsupported column" in response.json()["detail"]
+
+
+def test_search_requires_lang(client):
+    assert client.get("/data/search").status_code == 422
+
+
+def test_search_unknown_language_returns_empty(client, uploaded_data):
+    response = client.get("/data/search", params={"lang": "xx"})
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+# ---------- /stats/recall-by-day-of-week ----------
+
+def test_recall_by_dow_requires_data(client):
+    response = client.get("/stats/recall-by-day-of-week")
+    assert response.status_code == 400
+
+
+def test_recall_by_dow_overall(client, uploaded_data):
+    body = client.get("/stats/recall-by-day-of-week").json()
+    overall = {row["day_of_week"]: row for row in body["overall"]}
+
+    assert set(overall) == ALL_DAYS
+    assert sum(row["n_obs"] for row in overall.values()) == 9
+    assert overall["Friday"]["n_obs"] == 2          # original row + its duplicate
+    assert overall["Saturday"]["mean_recall"] == 0.5
+    # AVG skips the missing p_recall, but COUNT(*) still counts that row
+    assert overall["Thursday"] == {"day_of_week": "Thursday", "mean_recall": 1.0, "n_obs": 2}
+
+
+def test_recall_by_dow_per_language(client, uploaded_data):
+    body = client.get("/stats/recall-by-day-of-week").json()
+    by_lang = {(row["learning_language"], row["day_of_week"]): row for row in body["by_language"]}
+
+    assert len(by_lang) == 7
+    assert by_lang[("fr", "Monday")]["mean_recall"] == 0.75
+    assert by_lang[("de", "Wednesday")]["mean_recall"] == 0.0
+    assert ("es", "Monday") not in by_lang
+
+
+# ---------- /data/process ----------
+
+def test_process_removes_duplicate_and_missing(client, uploaded_data, processing_body):
+    response = client.post("/data/process", json=processing_body)
+    assert response.status_code == 200
+    body = response.json()
+    assert body["validation_rows_removed"] == 0
+    assert body["cleaning_report"]["rows_before"] == 9
+    assert body["cleaning_report"]["rows_after"] == 7
+
+
+def test_process_saves_cleaned_data_and_clears_cache(client, uploaded_data, processing_body):
+    assert client.get("/data").json()["total_rows"] == 9  # warm the cache
+    client.post("/data/process", json=processing_body)
+    assert client.get("/data").json()["total_rows"] == 7
+
+
+def test_process_removes_outliers(client, upload, sample_df, processing_body):
+    outlier = sample_df.iloc[[0]].assign(lexeme_id="lx99", history_seen=500, history_correct=400)
+    upload(pd.concat([sample_df, outlier], ignore_index=True))
+
+    report = client.post("/data/process", json=processing_body).json()["cleaning_report"]
+    assert report["rows_before"] == 10
+    assert report["rows_after"] == 7  # duplicate, missing value, and outlier removed
+
+
+def test_process_requires_data(client, processing_body):
+    response = client.post("/data/process", json=processing_body)
+    assert response.status_code == 400
+    assert "No data is stored" in response.json()["detail"]
+
+
+def test_process_rejects_column_axis(client, uploaded_data, processing_body):
+    processing_body["processing"]["missing"]["axis"] = "columns"
+    response = client.post("/data/process", json=processing_body)
+    assert response.status_code == 400
+
+
+def test_process_rejects_missing_numeric_column(client, uploaded_data, processing_body):
+    processing_body["validation"]["numeric_columns"] = ["not_a_column"]
+    response = client.post("/data/process", json=processing_body)
+    assert response.status_code == 400
+    assert "Missing required numeric columns" in response.json()["detail"]
+
+
+def test_process_rejects_missing_required_column(client, uploaded_data, processing_body):
+    processing_body["validation"]["required_columns"] = DATA_COLUMNS + ["not_a_column"]
+    response = client.post("/data/process", json=processing_body)
+    assert response.status_code == 400
+    assert "Missing required columns" in response.json()["detail"]
+
+
+def test_process_rejects_unknown_outlier_method(client, uploaded_data, processing_body):
+    processing_body["processing"]["outliers"]["method"] = "median"
+    response = client.post("/data/process", json=processing_body)
+    assert response.status_code == 400
+
+
+# ---------- /languages/recall-by-practice ----------
+
+def test_recall_by_practice_endpoint(client, uploaded_data):
+    response = client.get("/languages/recall-by-practice", params={"lang": "es"})
+    assert response.status_code == 200
+    assert response.json() == [
+        {"times_seen": "2-3", "records": 3, "avg_recall": 1.0},
+        {"times_seen": "4-7", "records": 2, "avg_recall": 0.75},
+    ]
+
+
+def test_recall_by_practice_endpoint_unknown_language(client, uploaded_data):
+    response = client.get("/languages/recall-by-practice", params={"lang": "xx"})
+    assert response.status_code == 404
+
+
+def test_recall_by_practice_endpoint_requires_lang(client):
+    assert client.get("/languages/recall-by-practice").status_code == 422
+
+
+# ---------- /data/stats ----------
+
+def test_stats_for_language(client, uploaded_data):
+    stats = client.get("/data/stats", params={"lang": "es"}).json()
+    assert stats["language"] == "es"
+    assert stats["record_count"] == 5
+    assert stats["historical_accuracy"] == pytest.approx(13 / 15)
+    assert stats["session_accuracy"] == pytest.approx(5 / 6)
+
+
+def test_stats_unknown_language(client, uploaded_data):
+    stats = client.get("/data/stats", params={"lang": "xx"}).json()
+    assert stats == {
+        "language": "xx",
+        "record_count": 0,
+        "historical_accuracy": None,
+        "session_accuracy": None,
+    }
+
+
+# ---------- storage-level tests ----------
+
+def test_recall_by_practice_groups_and_averages(storage):
+    """Rows get grouped by times seen, in order, w/ the right counts and averages."""
+    results = storage.recall_by_practice("es")
+    assert results == [
+        {"times_seen": "1", "records": 2, "avg_recall": 0.75},
+        {"times_seen": "4-7", "records": 1, "avg_recall": 1.0},
+        {"times_seen": "16+", "records": 1, "avg_recall": 0.9},
+    ]
+
+
+def test_recall_by_practice_unknown_language(storage):
+    """A language w/ no data returns an empty list."""
+    assert storage.recall_by_practice("xx") == []
+
+
+def test_recall_by_day_of_week_storage(storage):
+    """All fixture rows share one timestamp (a Thursday in UTC)."""
+    result = storage.recall_by_day_of_week()
+    assert result["overall"] == [
+        {"day_of_week": "Thursday", "mean_recall": pytest.approx(0.68), "n_obs": 5}
+    ]
