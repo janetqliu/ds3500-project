@@ -51,26 +51,30 @@ def recall_by_dow_chart(dow: pd.DataFrame, dow_overall: pd.DataFrame) -> alt.Lay
     ).transform_calculate(series="'All languages'")
 
     return (lang_lines + overall_line).properties(
-        title="Mean Recall by Day of Week", height=300
+        title="Mean Recall by Day of Week", height=400
     )
 
-def historical_accuracy_by_language(dow: pd.DataFrame) -> alt.Chart:
-    chart = alt.Chart(dow).mark_bar().encode(
+def historical_accuracy_by_language(accuracy: pd.DataFrame) -> alt.Chart:
+    chart = alt.Chart(accuracy).mark_bar(clip=True).encode(
         x=alt.X('learning_language:N', title='Learning Language', sort='-y'),
-        y=alt.Y('mean(history_accuracy):Q',
-                scale=alt.Scale(domain=[0, 1]),
+        y=alt.Y('historical_accuracy:Q',
+                scale=alt.Scale(domain=[0.85, 0.95], zero=False),
                 axis=alt.Axis(format='.0%'),
-                title='Mean Historical Accuracy'),
+                title='Historical Accuracy'),
+        y2=alt.Y2(datum=0.80),
         tooltip=[
             alt.Tooltip('learning_language:N', title='Learning Language'),
-            alt.Tooltip('mean(history_accuracy):Q',
-                        title='Mean Historical Accuracy',
+            alt.Tooltip('historical_accuracy:Q',
+                        title='Historical Accuracy',
                         format='.2%')
         ]
     ).properties(
-        title='Mean Historical Accuracy by Learning Language',
+        title='Historical Accuracy by Learning Language',
         width=300,
-        height=300
+        height=400
     )
 
     return chart
+
+# trendline to see which months the app is used the most (via rows)
+# or if there is sa trend of usage on certain times
