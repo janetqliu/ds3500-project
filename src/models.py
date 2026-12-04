@@ -53,3 +53,15 @@ class DuolingoDataResponse(BaseModel):
 class DuolingoProcessingReport(BaseModel):
     validation_rows_removed: int
     cleaning_report: dict
+
+class DayOfWeekRecall(BaseModel):
+    day_of_week: str
+    mean_recall: float | None
+    n_obs: int
+
+class LanguageDayOfWeekRecall(DayOfWeekRecall):
+    learning_language: str
+
+class RecallByDayOfWeekResponse(BaseModel):
+    by_language: list[LanguageDayOfWeekRecall]
+    overall: list[DayOfWeekRecall]

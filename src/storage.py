@@ -9,6 +9,9 @@ logger = logging.getLogger(__name__)
 DATA_COLUMNS = ["p_recall", "timestamp", "delta", "user_id", "learning_language",
                 "ui_language", "lexeme_id", "lexeme_string", "history_seen", "history_correct",
                 "session_seen", "session_correct"]
+DOW_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday",
+             "Thursday", "Friday", "Saturday"] 
+
 
 class DuoStorage:
     def __init__(self, db_path="data/duo_data.db"):
@@ -113,3 +116,87 @@ class DuoStorage:
             return [dict(row) for row in rows]
         finally:
             connection.close()
+            
+    def recall_by_practice(self, lang):
+        """Average recall grouped by how many times the word was seen before, for one language."""
+        # group rows by how many tiems the learner had seen the word before
+        sql_statement = """
+            SELECT
+                CASE
+                    WHEN history_seen <= 1 THEN '1'
+                    WHEN history_seen <= 3 THEN '2-3'
+                    WHEN history_seen <= 7 THEN '4-7'
+                    WHEN history_seen <= 15 THEN '8-15'
+                    ELSE '16+'
+                END AS times_seen,
+                COUNT(*) AS records,
+                ROUND(AVG(p_recall), 3) AS avg_recall
+            FROM duo_data
+            WHERE learning_language = ?
+            GROUP BY times_seen
+            ORDER BY MIN(history_seen)
+        """
+        connection = get_connection(self.db_path)
+        try:
+            rows = connection.execute(sql_statement, (lang,)).fetchall()
+            logger.debug("Recall by practice: lang=%s, buckets=%d", lang, len(rows))
+            return [dict(row) for row in rows]
+        finally:
+            connection.close()
+
+    def query_stats(self, lang):
+        """Summarize accuracy across all records for one learning language."""
+        sql_statement = """
+                        SELECT COUNT(*) AS record_count, 
+                               1.0 * SUM(history_correct) / NULLIF(SUM(history_seen), 0)
+                                        AS historical_accuracy,
+                               1.0 * SUM(session_correct) / NULLIF(SUM(session_seen), 0)
+                                        AS session_accuracy
+                        FROM duo_data
+                        WHERE learning_language = ? \
+                        """
+
+        connection = get_connection(self.db_path)
+        try:
+            row = connection.execute(sql_statement, (lang,)).fetchone()
+            return {"language": lang, **dict(row)}
+        finally:
+            connection.close()
+            
+    def recall_by_day_of_week(self):
+            """Return mean p_recall and row counts by day of week, per language and overall."""
+            dow_expr = "CAST(strftime('%w', timestamp, 'unixepoch') AS INTEGER)"
+            by_lang_sql = f"""
+                SELECT learning_language, {dow_expr} AS dow_num,
+                    AVG(p_recall) AS mean_recall, COUNT(*) AS n_obs
+                FROM duo_data
+                WHERE timestamp IS NOT NULL
+                GROUP BY learning_language, dow_num
+                ORDER BY learning_language, dow_num
+            """
+            overall_sql = f"""
+                SELECT {dow_expr} AS dow_num,
+                    AVG(p_recall) AS mean_recall, COUNT(*) AS n_obs
+                FROM duo_data
+                WHERE timestamp IS NOT NULL
+                GROUP BY dow_num
+                ORDER BY dow_num
+            """
+            connection = get_connection(self.db_path)
+            try:
+                by_lang = connection.execute(by_lang_sql).fetchall()
+                overall = connection.execute(overall_sql).fetchall()
+            finally:
+                connection.close()
+
+            def to_dict(row, with_lang):
+                d = {"day_of_week": DOW_NAMES[row["dow_num"]],
+                    "mean_recall": row["mean_recall"],
+                    "n_obs": row["n_obs"]}
+                if with_lang:
+                    d["learning_language"] = row["learning_language"]
+                return d
+
+            logger.debug("Aggregated recall by DOW: lang_rows=%d", len(by_lang))
+            return {"by_language": [to_dict(r, True) for r in by_lang],
+                    "overall": [to_dict(r, False) for r in overall]}
