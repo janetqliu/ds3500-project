@@ -53,3 +53,4 @@ class DuolingoDataResponse(BaseModel):
 class DuolingoProcessingReport(BaseModel):
     validation_rows_removed: int
     cleaning_report: dict
+
