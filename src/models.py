@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from pydantic import BaseModel, Field
+from typing import Optional
 
 class HealthResponse(BaseModel):
     status: str
@@ -56,7 +57,7 @@ class DuolingoProcessingReport(BaseModel):
 
 class DayOfWeekRecall(BaseModel):
     day_of_week: str
-    mean_recall: float | None
+    mean_recall: Optional[float]
     n_obs: int
 
 class LanguageDayOfWeekRecall(DayOfWeekRecall):

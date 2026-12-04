@@ -96,8 +96,7 @@ def get_data(limit: int = Query(default=100, ge=1, le=1000)):
     key = cache.make_key("data", limit=limit)
     cached = cache.get(key)
     if cached is not None:
-        logger.info(f"Retrieved data: returned_rows={len(cached.get("data"))}, "
-                    f"total_rows={cached.get("total_rows")}")
+        logger.info(f"Retrieved data: returned_rows={len(cached.get('data'))} | total_rows={cached.get('total_rows')}")
         return cached
 
     data = storage.select_columns(DATA_COLUMNS, limit)
@@ -127,7 +126,7 @@ def search_data(
 def recall_by_day_of_week():
     """Mean recall by day of week, per learning language and overall."""
     key = "Duolingo:stats:recall_dow"
-    cached = cache.get_key(key)
+    cached = cache.get(key)
     if cached is not None:
         return cached
 
