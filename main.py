@@ -16,7 +16,6 @@ from src import (
 )
 from src.storage import DATA_COLUMNS
 
-# TODO:will uncomment once pipeline exists:
 from src import DuolingoProcessingReport, ProcessConfig
 from data_pipeline import create_cleaning_report, process_data, validate_dataframe
 
@@ -106,7 +105,6 @@ def search_data(
     logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
     return results
 
-# TODO: will uncomment once pipeline exists
 @app.post("/data/process", response_model=DuolingoProcessingReport)
 def process_stored_data(config: ProcessConfig):
     """Validate and clean the stored data using the data_pipeline functions."""
@@ -150,4 +148,52 @@ def process_stored_data(config: ProcessConfig):
         "cleaning_report": report,
     }
 
-#TODO: add new feature endpoints 
+def check_language(lang):
+    """Raise a 404 if there are no rows for this learning language."""
+    if not storage.query_data(["learning_language"], lang, 1):
+        logger.warning(f"Language not found: {lang}")
+        raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
+
+
+@app.get("/languages", response_model=list[dict])
+def get_languages():
+    """Record count, learner count, and average recall for each learning language."""
+    # TODO: add caching once the cache PR is merged
+    results = storage.language_summary()
+    logger.info(f"Retrieved language summary: languages={len(results)}")
+    return results
+
+
+@app.get("/languages/{lang}/stats", response_model=dict)
+def get_language_stats(lang: str):
+    """Summary numbers for one learning language."""
+    check_language(lang)
+    # TODO: add caching once the cache PR is merged
+    result = storage.language_stats(lang)
+    logger.info(f"Retrieved language stats: lang={lang}")
+    return result
+
+
+@app.get("/languages/{lang}/words", response_model=list[dict])
+def get_words(
+    lang: str,
+    limit: int = Query(default=10, ge=1, le=100),
+    min_records: int = Query(default=20, ge=1),
+    order: str = Query(default="asc", pattern="^(asc|desc)$"),
+):
+    """Words ranked by average recall: asc = hardest first, desc = easiest first."""
+    check_language(lang)
+    # TODO: add caching once the cache PR is merged
+    results = storage.word_recall(lang, limit, min_records, order)
+    logger.info(f"Retrieved words: lang={lang}, order={order}, returned_rows={len(results)}")
+    return results
+
+
+@app.get("/languages/{lang}/recall-by-time", response_model=list[dict])
+def get_recall_by_time(lang: str):
+    """Average recall grouped by time since the word was last practiced."""
+    check_language(lang)
+    # TODO: add caching once the cache PR is merged
+    results = storage.recall_by_time(lang)
+    logger.info(f"Retrieved recall by time: lang={lang}, buckets={len(results)}")
+    return results
