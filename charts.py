@@ -45,3 +45,24 @@ def recall_by_dow_chart(dow: pd.DataFrame, dow_overall: pd.DataFrame) -> alt.Lay
     return (lang_lines + overall_line).properties(
         title="Mean Recall by Day of Week", height=300
     )
+
+def historical_accuracy_by_language(dow: pd.DataFrame) -> alt.Chart:
+    chart = alt.Chart(dow).mark_bar().encode(
+        x=alt.X('learning_language:N', title='Learning Language', sort='-y'),
+        y=alt.Y('mean(history_accuracy):Q',
+                scale=alt.Scale(domain=[0, 1]),
+                axis=alt.Axis(format='.0%'),
+                title='Mean Historical Accuracy'),
+        tooltip=[
+            alt.Tooltip('learning_language:N', title='Learning Language'),
+            alt.Tooltip('mean(history_accuracy):Q',
+                        title='Mean Historical Accuracy',
+                        format='.2%')
+        ]
+    ).properties(
+        title='Mean Historical Accuracy by Learning Language',
+        width=300,
+        height=300
+    )
+
+    return chart
