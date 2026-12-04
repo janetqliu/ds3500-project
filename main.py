@@ -235,16 +235,6 @@ def get_languages():
     return results
 
 
-@app.get("/languages/{lang}/stats", response_model=dict)
-def get_language_stats(lang: str):
-    """Summary numbers for one learning language."""
-    check_language(lang)
-    # TODO: add caching once the cache PR is merged
-    result = storage.language_stats(lang)
-    logger.info(f"Retrieved language stats: lang={lang}")
-    return result
-
-
 @app.get("/languages/{lang}/words", response_model=list[dict])
 def get_words(
     lang: str,
