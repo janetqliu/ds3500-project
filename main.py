@@ -166,4 +166,19 @@ def process_stored_data(config: ProcessConfig):
         "cleaning_report": report,
     }
 
-#TODO: add new feature endpoints 
+#TODO: add new feature endpoints
+
+@app.get("/data/search", response_model=list[dict])
+def search_data(
+    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+):
+    columns = ['history_correct', 'history_seen',
+               'session_correct', 'session_seen']
+
+    """Return selected columns for rows in one learning language."""
+    try:
+        results = storage.query_data(columns, lang)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    logger.info(f"Searched data: lang={lang}, columns={columns}, returned_rows={len(results)}")
+    return results
