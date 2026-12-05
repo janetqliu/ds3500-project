@@ -266,3 +266,4 @@ class DuoStorage:
             return [dict(row) for row in rows]
         finally:
             connection.close()
+
