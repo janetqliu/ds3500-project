@@ -22,6 +22,23 @@ logger = logging.getLogger(__name__)
 st.title("Duolingo Language Learning Data Explorer")
 st.write("Explore summaries and trends from Duolingo's student learning trace data.")
 
+st.header("Our Dataset")
+st.write("This application explores Duolingo's spaced-repetition learning traces: about 13 million records of learners practicing words in six languages (English, Spanish, French, German, Italian, Portuguese). Each record shows how often a learner had seen and answered a word correctly before a session, and what share of the word's appearances they recalled in that session.")
+
+try:
+    records = fetch_records("/data", {"limit": 5})
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve data: {error}")
+    st.error("Cannot load data. Check that the API is running.")
+
+if not records["data"]:
+    st.info("No data available yet. Upload a CSV first.")
+else:
+    duo_df = pd.DataFrame(records["data"])
+    st.dataframe(duo_df, hide_index=True)
+    logger.info(f"Displayed sample data: rows={len(duo_df)}")
+
+
 st.header("Does recall change by day of the week?")
 
 try:
