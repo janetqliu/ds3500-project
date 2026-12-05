@@ -76,20 +76,20 @@ def test_recall_by_time_buckets_in_order(storage):
 
 def test_unknown_language_returns_404(client):
     """A language with no data gives a 404."""
-    assert client.get("/languages/xx/words").status_code == 404
-    assert client.get("/languages/xx/recall-by-time").status_code == 404
+    assert client.get("/languages/words", params={"lang": "xx"}).status_code == 404
+    assert client.get("/languages/recall-by-time", params={"lang": "xx"}).status_code == 404
 
 
 def test_invalid_order_returns_422(client):
     """order must be asc or desc."""
-    response = client.get("/languages/es/words", params={"order": "banana"})
+    response = client.get("/languages/words", params={"lang": "es", "order": "banana"})
     assert response.status_code == 422
 
 
 def test_words_cached_with_all_params(client):
     """The response is cached under a key that includes every parameter."""
-    params = {"limit": 10, "min_records": 2, "order": "asc"}
-    first = client.get("/languages/es/words", params=params)
+    params = {"lang": "es", "limit": 10, "min_records": 2, "order": "asc"}
+    first = client.get("/languages/words", params=params)
     assert first.status_code == 200
 
     key = main.cache.make_key("words", lang="es", limit=10, min_records=2, order="asc")

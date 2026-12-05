@@ -245,9 +245,9 @@ def check_language(lang):
         logger.warning(f"Language not found: {lang}")
         raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
 
-@app.get("/languages/{lang}/words", response_model=list[dict])
+@app.get("/languages/words", response_model=list[dict])
 def get_words(
-    lang: str,
+    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
     limit: int = Query(default=10, ge=1, le=100),
     min_records: int = Query(default=20, ge=1),
     order: str = Query(default="asc", pattern="^(asc|desc)$"),
@@ -265,9 +265,10 @@ def get_words(
     logger.info(f"Retrieved words: lang={lang}, order={order}, returned_rows={len(results)}")
     return results
 
-
-@app.get("/languages/{lang}/recall-by-time", response_model=list[dict])
-def get_recall_by_time(lang: str):
+@app.get("/languages/recall-by-time", response_model=list[dict])
+def get_recall_by_time(
+    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+):
     """Average recall grouped by time since the word was last practiced."""
     key = cache.make_key("recall_by_time", lang=lang)
     cached = cache.get(key)
