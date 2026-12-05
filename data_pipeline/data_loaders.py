@@ -19,7 +19,8 @@ def load_csv(filepath: Path) -> pd.DataFrame:
 def load_data(filepath: str):
     """Load a CSV file."""
     path = Path(filepath)
-    if path.suffix.lower() == ".csv":
+    ext = path.suffix.lower()
+    if ext == ".csv":
         return load_csv(path)
     logger.error(f"Unsupported file format: {ext}")
     raise ValueError(f"Unsupported file format: {ext}")

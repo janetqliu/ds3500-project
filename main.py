@@ -147,7 +147,6 @@ def recall_by_day_of_week():
     logger.info(f"Computed recall by DOW: lang_rows={len(result['by_language'])}")
     return result
 
-# TODO: will uncomment once pipeline exists
 @app.post("/data/process", response_model=DuolingoProcessingReport)
 def process_stored_data(config: ProcessConfig):
     """Validate and clean the stored data using the data_pipeline functions."""
@@ -191,8 +190,6 @@ def process_stored_data(config: ProcessConfig):
         "cleaning_report": report,
     }
 
-#TODO: add new feature endpoints 
-
 @app.get("/languages/recall-by-practice", response_model=list[dict])
 def get_recall_by_practice(
     lang: str = Query(
@@ -216,7 +213,7 @@ def get_recall_by_practice(
     return results
 
 @app.get("/data/stats", response_model=dict)
-def search_data(
+def get_language_stats(
     lang: str = Query(
         ...,
         description="Learning language code",
