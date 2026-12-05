@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
 
+import main
 from src.storage import DATA_COLUMNS
 
 ALL_DAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
@@ -250,6 +251,33 @@ def test_stats_unknown_language(client, uploaded_data):
     }
 
 
+# ---------- /languages/words and /languages/recall-by-time ----------
+
+def test_words_and_recall_by_time_unknown_language(word_client):
+    """A language with no data gives a 404."""
+    assert word_client.get("/languages/words", params={"lang": "xx"}).status_code == 404
+    assert word_client.get("/languages/recall-by-time", params={"lang": "xx"}).status_code == 404
+
+
+def test_words_rejects_invalid_order(word_client):
+    """order must be asc or desc."""
+    response = word_client.get("/languages/words", params={"lang": "es", "order": "banana"})
+    assert response.status_code == 422
+
+
+def test_words_cached_with_all_params(word_client):
+    """The response is cached under a key that includes every parameter."""
+    params = {"lang": "es", "limit": 10, "min_records": 2, "order": "asc"}
+    first = word_client.get("/languages/words", params=params)
+    assert first.status_code == 200
+
+    key = main.cache.make_key("words", lang="es", limit=10, min_records=2, order="asc")
+    assert main.cache.get(key) == first.json()
+
+    other = main.cache.make_key("words", lang="es", limit=5, min_records=2, order="asc")
+    assert main.cache.get(other) is None
+
+
 # ---------- storage-level tests ----------
 
 def test_recall_by_practice_groups_and_averages(storage):
@@ -272,4 +300,27 @@ def test_recall_by_day_of_week_storage(storage):
     result = storage.recall_by_day_of_week()
     assert result["overall"] == [
         {"day_of_week": "Thursday", "mean_recall": pytest.approx(0.68), "n_obs": 5}
+    ]
+
+
+def test_word_recall_hardest_first_skips_rare_words(word_storage):
+    """Hardest words come first; casa has only 1 row so min_records=2 leaves it out."""
+    assert word_storage.word_recall("es", limit=10, min_records=2, order="asc") == [
+        {"word": "gato", "avg_recall": 0.3, "records": 2},
+        {"word": "perro", "avg_recall": 1.0, "records": 2},
+    ]
+
+
+def test_word_recall_easiest_first(word_storage):
+    """order='desc' flips the ranking."""
+    results = word_storage.word_recall("es", limit=10, min_records=2, order="desc")
+    assert [r["word"] for r in results] == ["perro", "gato"]
+
+
+def test_recall_by_time_buckets_in_order(word_storage):
+    """Rows are grouped by time since practice, shortest first."""
+    assert word_storage.recall_by_time("es") == [
+        {"time_since_practice": "under 1 day", "avg_recall": 0.567, "records": 3},
+        {"time_since_practice": "1-7 days", "avg_recall": 0.4, "records": 1},
+        {"time_since_practice": "1 month+", "avg_recall": 1.0, "records": 1},
     ]

@@ -14,7 +14,7 @@ The analysis features answer 4 questions:
 1. Does recall change by day of the week?
 2. How accurate are learners in each language, historically and within a session?
 3. Does recall improve the more times a learner has practiced a word?
-4. [Isha feature]
+4. Which words are the hardest and easiest to remember, and how much do learners forget the longer they go without practicing?
 
 ## Project Structure
 
@@ -101,6 +101,8 @@ Open http://localhost:8501. If the dashboard says it can't load data, check that
 | GET | `/stats/recall-by-day-of-week` | Mean recall by weekday, per language and overall |
 | GET | `/data/stats?lang=` | Record count and historical and session accuracy for one language |
 | GET | `/languages/recall-by-practice?lang=` | Average recall grouped by how many times the word was seen before |
+| GET | `/languages/words?lang=&limit=&min_records=&order=` | Hardest or easiest words for one language, ranked by average recall |
+| GET | `/languages/recall-by-time?lang=` | Average recall grouped by time since the word was last practiced |
 
 ## Running Tests
 
@@ -174,17 +176,24 @@ The team built the core API together: CSV upload and validation, SQLite storage,
 | `test_recall_by_practice_groups_and_averages` | Storage-level test: buckets appear in practice order (`1`, `4-7`, `16+`) with the correct counts and averages |
 | `test_recall_by_practice_unknown_language` | Storage returns an empty list for a language with no data |
 
-### Isha: [Feature name, TBD]
+### Isha Hassan: Word Difficulty and Forgetting Curve
 
-**Question:** [TBD]
+**Question:** Which words are the hardest and easiest to remember in each language, and how much do learners forget the longer they go without practicing?
 
 **Implementation:**
 
-- [Endpoint and description]
-- [Storage/helper function]
+- `GET /languages/words?lang=&limit=&min_records=&order=` (`main.py`): returns words ranked by average `p_recall` for one learning language (`asc` = hardest first, `desc` = easiest first), counting only words with at least `min_records` rows. It returns `404` for a language with no data and `422` for an invalid `order` or a missing `lang`. Results are cached under a key that includes every parameter.
+- `GET /languages/recall-by-time?lang=` (`main.py`): returns average recall grouped by time since the word was last practiced (`under 1 day`, `1-7 days`, `1-4 weeks`, `1 month+`). It returns `404` for a language with no data. Results are cached.
+- `DuoStorage.word_recall()` and `DuoStorage.recall_by_time()` (`src/storage.py`): SQL `GROUP BY` aggregations. The word is taken from `lexeme_string` (the part before `/`) with `substr` and `instr`, and `HAVING COUNT(*) >= min_records` drops rarely practiced words. Time buckets come from a `CASE` expression on `delta` (seconds since last practice), ordered from shortest to longest.
+- `word_recall_chart()` and `recall_by_time_chart()` (`charts.py`) and a Streamlit section: a language selector shared by both charts, a horizontal bar chart of the hardest or easiest words with a toggle and a slider for how many words to show, and a forgetting-curve line chart ordered from shortest to longest time since practice.
 
-**Tests** (`tests/test_api.py`):
+**Tests** (`tests/test_api.py`, with `word_storage` and `word_client` fixtures in `tests/conftest.py`):
 
 | Test | What it checks |
 |---|---|
-| `[test_name]` | [TBD] |
+| `test_words_and_recall_by_time_unknown_language` | Both endpoints return 404 for a language with no data |
+| `test_words_rejects_invalid_order` | Returns 422 when `order` is not `asc` or `desc` |
+| `test_words_cached_with_all_params` | The response is cached under a key that includes every parameter, and a different `limit` uses a different key |
+| `test_word_recall_hardest_first_skips_rare_words` | Storage-level test: hardest words come first with the correct averages, and a word with fewer than `min_records` rows is left out |
+| `test_word_recall_easiest_first` | Storage-level test: `order="desc"` flips the ranking |
+| `test_recall_by_time_buckets_in_order` | Storage-level test: rows are grouped into time buckets from shortest to longest, with the correct counts and averages |

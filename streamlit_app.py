@@ -6,6 +6,7 @@ import streamlit as st
 
 from api_client import fetch_records
 from charts import recall_by_dow_chart
+from charts import recall_by_time_chart, word_recall_chart
 
 LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
               "de": "German", "it": "Italian", "pt": "Portuguese"}
@@ -58,3 +59,60 @@ else:
     st.caption("Click a language in the legend to highlight it.")
     logger.info(f"Displayed day-of-week chart: languages={dow['language'].nunique()}")
 
+
+st.header("Word difficulty and forgetting")
+st.write("Pick a language to see which words learners struggle with most, and how much they forget the longer they go without practicing.")
+
+lang_code = st.selectbox(
+    "Learning language",
+    options=list(LANG_NAMES),
+    format_func=lambda code: LANG_NAMES[code],
+    index=list(LANG_NAMES).index("es"),
+)
+
+language = LANG_NAMES[lang_code]
+
+st.subheader(f"Which {language} words are hardest and easiest to remember?")
+
+col1, col2 = st.columns(2)
+
+with col1:
+    order_label = st.radio("Show", ["Hardest words", "Easiest words"], horizontal=True)
+with col2:
+    word_limit = st.slider("Number of words", 5, 25, 10)
+order = "asc" if order_label == "Hardest words" else "desc"
+
+try:
+    words = fetch_records("/languages/words",
+                          {"lang": lang_code, "limit": word_limit, "order": order})
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve words: {error}")
+    st.error("Cannot load word data. Check that the API is running.")
+    words = None
+
+if words:
+    words_df = pd.DataFrame(words)
+    st.altair_chart(word_recall_chart(words_df, f"{order_label} in {language}"),
+                    use_container_width=True)
+    st.caption("Only words practiced at least 20 times are included.")
+    logger.info(f"Displayed words: lang={lang_code}, order={order}, rows={len(words_df)}")
+elif words is not None:
+    st.info("No words have enough practice records for this language yet.")
+
+st.subheader(f"Does {language} recall drop the longer learners go without practicing?")
+
+
+try:
+    buckets = fetch_records("/languages/recall-by-time", {"lang": lang_code})
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve recall by time: {error}")
+    st.error("Cannot load forgetting-curve data. Check that the API is running.")
+    buckets = None
+
+if buckets:
+    time_df = pd.DataFrame(buckets)
+    st.altair_chart(recall_by_time_chart(time_df, language), use_container_width=True)
+    st.caption("Each point is the average recall for practice that came a certain amount of time after the learner last saw the word.")
+    logger.info(f"Displayed forgetting curve: lang={lang_code}, buckets={len(time_df)}")
+elif buckets is not None:
+    st.info("No forgetting-curve data for this language yet.")

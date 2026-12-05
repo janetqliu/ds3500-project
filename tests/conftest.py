@@ -152,3 +152,49 @@ def wrong_columns_csv_bytes(sample_df):
 @pytest.fixture
 def header_only_csv_bytes(sample_df):
     return to_csv_bytes(sample_df.head(0))
+
+
+
+def make_word_row(lang, word, p_recall, delta, user_id="u:test"):
+    """Make one fake row for the word difficulty / forgetting curve tests."""
+    return {
+        "p_recall": p_recall,
+        "timestamp": 1362076081,
+        "delta": delta,
+        "user_id": user_id,
+        "learning_language": lang,
+        "ui_language": "en",
+        "lexeme_id": "abc",
+        "lexeme_string": f"{word}/{word}<n>",
+        "history_seen": 1,
+        "history_correct": 1,
+        "session_seen": 1,
+        "session_correct": 1,
+    }
+
+
+@pytest.fixture
+def word_storage(tmp_path):
+    """A small test database for the word difficulty / forgetting curve tests."""
+    store = DuoStorage(db_path=tmp_path / "word_test.db")
+    rows = [
+        make_word_row("es", "gato", 0.2, 100, "u1"),         # under 1 day
+        make_word_row("es", "gato", 0.4, 200_000, "u2"),     # 1-7 days
+        make_word_row("es", "perro", 1.0, 100, "u1"),        # under 1 day
+        make_word_row("es", "perro", 1.0, 3_000_000, "u3"),  # 1 month+
+        make_word_row("es", "casa", 0.5, 100, "u1"),         # only 1 row
+        make_word_row("fr", "chat", 0.0, 100, "u4"),
+    ]
+    store.save(pd.DataFrame(rows, columns=DATA_COLUMNS))
+    return store
+
+
+@pytest.fixture
+def word_client(word_storage, monkeypatch):
+    """A test client that uses word_storage and a fresh cache."""
+    test_cache = DuoCache()
+    test_cache.invalidate()
+    monkeypatch.setattr(main, "storage", word_storage)
+    monkeypatch.setattr(main, "cache", test_cache)
+    with TestClient(main.app) as test_client:
+        yield test_client

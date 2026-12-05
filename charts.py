@@ -74,3 +74,34 @@ def historical_accuracy_by_language(dow: pd.DataFrame) -> alt.Chart:
     )
 
     return chart
+
+
+TIME_ORDER = ["under 1 day", "1-7 days", "1-4 weeks", "1 month+"]
+TIME_INDEX = {t: i for i, t in enumerate(TIME_ORDER)}
+
+
+def word_recall_chart(words: pd.DataFrame, title: str) -> alt.Chart:
+    """Horizontal bar chart of words ranked by average recall."""
+    return alt.Chart(words).mark_bar().encode(
+        x=alt.X("avg_recall:Q", title="Average Recall",
+                scale=alt.Scale(domain=[0, 1]), axis=alt.Axis(format=".0%")),
+        y=alt.Y("word:N", sort=None, title="Word"),
+        tooltip=[alt.Tooltip("word:N", title="Word"),
+                 alt.Tooltip("avg_recall:Q", format=".1%", title="Average Recall"),
+                 alt.Tooltip("records:Q", format=",", title="Times Practiced")],
+    ).properties(title=title, height=alt.Step(25))
+
+
+def recall_by_time_chart(buckets: pd.DataFrame, language: str) -> alt.Chart:
+    """Line chart of average recall by time since last practice (the forgetting curve)."""
+    buckets = buckets.assign(bucket_idx=buckets["time_since_practice"].map(TIME_INDEX))
+    return alt.Chart(buckets).mark_line(point=True, strokeWidth=2.5).encode(
+        x=alt.X("time_since_practice:O", sort=TIME_ORDER, title="Time Since Last Practice",
+                axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("avg_recall:Q", scale=alt.Scale(zero=False, padding=20),
+                axis=alt.Axis(format=".1%"), title="Average Recall"),
+        order=alt.Order("bucket_idx:Q"),
+        tooltip=[alt.Tooltip("time_since_practice:N", title="Time Since Practice"),
+                 alt.Tooltip("avg_recall:Q", format=".2%", title="Average Recall"),
+                 alt.Tooltip("records:Q", format=",", title="Records")],
+    ).properties(title=f"Forgetting Curve: {language}", height=300)
