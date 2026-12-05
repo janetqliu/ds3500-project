@@ -201,25 +201,6 @@ class DuoStorage:
             return {"by_language": [to_dict(r, True) for r in by_lang],
                     "overall": [to_dict(r, False) for r in overall]}
 
-    def language_summary(self):
-        """Return record count, learner count, and average recall for each learning language."""
-        sql_statement = """
-            SELECT learning_language        AS language,
-                   COUNT(*)                 AS records,
-                   COUNT(DISTINCT user_id)  AS learners,
-                   ROUND(AVG(p_recall), 3)  AS avg_recall
-            FROM duo_data
-            GROUP BY learning_language
-            ORDER BY records DESC
-        """
-        connection = get_connection(self.db_path)
-        try:
-            rows = connection.execute(sql_statement).fetchall()
-            logger.debug("Language summary: languages=%d", len(rows))
-            return [dict(row) for row in rows]
-        finally:
-            connection.close()
-
     def word_recall(self, lang, limit, min_records, order):
         """Return words ranked by average recall for one language (asc = hardest first)."""
         direction = "ASC" if order == "asc" else "DESC"

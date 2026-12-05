@@ -51,14 +51,6 @@ def client(storage, monkeypatch):
     return TestClient(main.app)
 
 
-def test_language_summary(storage):
-    """Each language gets its record count, learner count, and average recall."""
-    assert storage.language_summary() == [
-        {"language": "es", "records": 5, "learners": 3, "avg_recall": 0.62},
-        {"language": "fr", "records": 1, "learners": 1, "avg_recall": 0.0},
-    ]
-
-
 def test_word_recall_hardest_first_skips_rare_words(storage):
     """Hardest words come first; casa has only 1 row so min_records=2 leaves it out."""
     assert storage.word_recall("es", limit=10, min_records=2, order="asc") == [

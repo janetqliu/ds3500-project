@@ -245,21 +245,6 @@ def check_language(lang):
         logger.warning(f"Language not found: {lang}")
         raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
 
-@app.get("/languages", response_model=list[dict])
-def get_languages():
-    """Record count, learner count, and average recall for each learning language."""
-    key = cache.make_key("languages")
-    cached = cache.get(key)
-    if cached is not None:
-        logger.info("Retrieved language summary from cache")
-        return cached
-
-    results = storage.language_summary()
-    cache.set(key, results)
-    logger.info(f"Retrieved language summary: languages={len(results)}")
-    return results
-
-
 @app.get("/languages/{lang}/words", response_model=list[dict])
 def get_words(
     lang: str,
