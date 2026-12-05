@@ -17,6 +17,7 @@ from src import (
 )
 
 from src.storage import DATA_COLUMNS
+
 from src import DuolingoProcessingReport, ProcessConfig
 from data_pipeline import create_cleaning_report, process_data, validate_dataframe
 
@@ -234,3 +235,46 @@ def get_language_stats(
     logger.info("Stats: lang=%s, record_count=%d", lang, stats["record_count"])
     cache.set(key, stats)
     return stats
+
+def check_language(lang):
+    """Raise a 404 if there are no rows for this learning language."""
+    if not storage.query_data(["learning_language"], lang, 1):
+        logger.warning(f"Language not found: {lang}")
+        raise HTTPException(status_code=404, detail=f"Language '{lang}' not found")
+
+@app.get("/languages/words", response_model=list[dict])
+def get_words(
+    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    limit: int = Query(default=10, ge=1, le=100),
+    min_records: int = Query(default=20, ge=1),
+    order: str = Query(default="asc", pattern="^(asc|desc)$"),
+):
+    """Words ranked by average recall: asc = hardest first, desc = easiest first."""
+    key = cache.make_key("words", lang=lang, limit=limit, min_records=min_records, order=order)
+    cached = cache.get(key)
+    if cached is not None:
+        logger.info(f"Retrieved words from cache: lang={lang}, order={order}")
+        return cached
+
+    check_language(lang)
+    results = storage.word_recall(lang, limit, min_records, order)
+    cache.set(key, results)
+    logger.info(f"Retrieved words: lang={lang}, order={order}, returned_rows={len(results)}")
+    return results
+
+@app.get("/languages/recall-by-time", response_model=list[dict])
+def get_recall_by_time(
+    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+):
+    """Average recall grouped by time since the word was last practiced."""
+    key = cache.make_key("recall_by_time", lang=lang)
+    cached = cache.get(key)
+    if cached is not None:
+        logger.info(f"Retrieved recall by time from cache: lang={lang}")
+        return cached
+
+    check_language(lang)
+    results = storage.recall_by_time(lang)
+    cache.set(key, results)
+    logger.info(f"Retrieved recall by time: lang={lang}, buckets={len(results)}")
+    return results
