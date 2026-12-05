@@ -43,9 +43,6 @@ else:
     logger.info(f"Displayed day-of-week chart: languages={dow['language'].nunique()}")
 
 
-
-
-
 st.header("Word difficulty and forgetting")
 st.write("Pick a language to see which words learners struggle with most, and how much they forget the longer they go without practicing.")
 
