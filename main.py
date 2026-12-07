@@ -236,6 +236,21 @@ def get_language_stats(
     cache.set(key, stats)
     return stats
 
+
+@app.get("/languages/accuracy-by-interface", response_model=list[dict])
+def get_accuracy_by_interface(lang: str = Query(..., description="Learning language code")):
+    """Return session accuracy and counts by interface language."""
+    key = cache.make_key("accuracy-by-interface", lang=lang)
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+
+    results = storage.accuracy_by_interface(lang)
+    cache.set(key, results)
+    logger.info("Retrieved interface accuracy: lang=%s, groups=%d", lang, len(results))
+    return results
+
+
 def check_language(lang):
     """Raise a 404 if there are no rows for this learning language."""
     if not storage.query_data(["learning_language"], lang, 1):

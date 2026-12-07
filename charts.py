@@ -76,6 +76,19 @@ def historical_accuracy_by_language(dow: pd.DataFrame) -> alt.Chart:
     return chart
 
 
+def accuracy_by_interface_chart(accuracy: pd.DataFrame) -> alt.Chart:
+    """Compare session accuracy across interface languages."""
+    return alt.Chart(accuracy).mark_circle(size=130).encode(
+        x=alt.X("session_accuracy:Q", title="Session Accuracy",
+                scale=alt.Scale(domain=[0.85, 0.95]), axis=alt.Axis(format=".0%")),
+        y=alt.Y("ui_language:N", title="Interface Language", sort="-x"),
+        tooltip=[alt.Tooltip("ui_language:N", title="Interface Language"),
+                 alt.Tooltip("session_accuracy:Q", title="Session Accuracy", format=".2%"),
+                 alt.Tooltip("attempts:Q", title="Word Attempts", format=","),
+                 alt.Tooltip("learners:Q", title="Learners", format=",")],
+    ).properties(height=alt.Step(25))
+
+
 TIME_ORDER = ["under 1 day", "1-7 days", "1-4 weeks", "1 month+"]
 TIME_INDEX = {t: i for i, t in enumerate(TIME_ORDER)}
 
