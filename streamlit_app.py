@@ -5,7 +5,7 @@ import requests
 import streamlit as st
 
 from api_client import fetch_records
-from charts import recall_by_dow_chart
+from charts import accuracy_by_interface_chart, recall_by_dow_chart
 from charts import recall_by_time_chart, word_recall_chart
 
 LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
@@ -37,6 +37,54 @@ else:
     duo_df = pd.DataFrame(records["data"])
     st.dataframe(duo_df, hide_index=True)
     logger.info(f"Displayed sample data: rows={len(duo_df)}")
+
+
+st.header("Historical Accuracy by Learning Language")
+
+try:
+    stats = [fetch_records("/data/stats", {"lang": code}) for code in LANG_NAMES]
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve historical accuracy: {error}")
+    st.error("Cannot load historical accuracy. Check that the API is running.")
+    stats = None
+
+if stats is not None:
+    accuracy_rows = [
+        {
+            "Learning Language": LANG_NAMES[row["language"]],
+            "Historical Accuracy": row["historical_accuracy"],
+        }
+        for row in stats if row["record_count"]
+    ]
+    if accuracy_rows:
+        historical_accuracy = pd.DataFrame(accuracy_rows)
+        st.dataframe(
+            historical_accuracy.style.format({"Historical Accuracy": "{:.2%}"}, na_rep="—"),
+            hide_index=True,
+        )
+    else:
+        st.info("No historical accuracy data is available yet.")
+
+
+st.header("Does English practice accuracy vary by interface language?")
+
+try:
+    interface_stats = fetch_records("/languages/accuracy-by-interface", {"lang": "en"})
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve accuracy by interface language: {error}")
+    st.error("Cannot load practice accuracy. Check that the API is running.")
+    interface_stats = None
+
+if interface_stats:
+    interface_accuracy = pd.DataFrame(interface_stats)
+    interface_accuracy["ui_language"] = interface_accuracy["ui_language"].replace(LANG_NAMES)
+    st.altair_chart(accuracy_by_interface_chart(interface_accuracy), use_container_width=True)
+    st.caption(
+        "Accuracy is the share of word attempts answered correctly in the recorded sessions. "
+        "The groups reflect learners’ app language settings."
+    )
+elif interface_stats is not None:
+    st.info("No English practice accuracy data is available yet.")
 
 
 st.header("Does recall change by day of the week?")

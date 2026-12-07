@@ -163,6 +163,28 @@ class DuoStorage:
         finally:
             connection.close()
             
+    def accuracy_by_interface(self, lang):
+        """Return session accuracy grouped by interface language."""
+        sql_statement = """
+            SELECT ui_language,
+                   1.0 * SUM(session_correct) / SUM(session_seen) AS session_accuracy,
+                   SUM(session_seen) AS attempts,
+                   COUNT(DISTINCT user_id) AS learners
+            FROM duo_data
+            WHERE learning_language = ?
+                AND ui_language <> ''
+                AND session_seen > 0
+                AND session_correct BETWEEN 0 AND session_seen
+            GROUP BY ui_language
+            ORDER BY session_accuracy DESC, ui_language
+        """
+        connection = get_connection(self.db_path)
+        try:
+            rows = connection.execute(sql_statement, (lang,)).fetchall()
+            return [dict(row) for row in rows]
+        finally:
+            connection.close()
+
     def recall_by_day_of_week(self):
             """Return mean p_recall and row counts by day of week, per language and overall."""
             dow_expr = "CAST(strftime('%w', timestamp, 'unixepoch') AS INTEGER)"

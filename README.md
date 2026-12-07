@@ -9,12 +9,13 @@ The project has two parts:
 - **Backend (FastAPI, `main.py`):** accepts a CSV upload, stores it in a SQLite database, validates and cleans it through a configurable pipeline, and serves query and analysis endpoints. Responses are cached with `fakeredis` for 90 seconds, and the cache is cleared whenever the data changes. A middleware logs every request with its status and duration and adds an `X-Request-ID` header to each response.
 - **Frontend (Streamlit, `streamlit_app.py`):** calls the API and shows interactive Altair charts of the analysis results.
 
-The analysis features answer 4 questions:
+The analysis features answer 5 questions:
 
 1. Does recall change by day of the week?
 2. How accurate are learners in each language, historically and within a session?
 3. Does recall improve the more times a learner has practiced a word?
 4. Which words are the hardest and easiest to remember, and how much do learners forget the longer they go without practicing?
+5. Does English practice accuracy vary by interface language?
 
 ## Project Structure
 
@@ -100,6 +101,7 @@ Open http://localhost:8501. If the dashboard says it can't load data, check that
 | POST | `/data/process` | Validate and clean stored data (duplicates, missing values, outliers) |
 | GET | `/stats/recall-by-day-of-week` | Mean recall by weekday, per language and overall |
 | GET | `/data/stats?lang=` | Record count and historical and session accuracy for one language |
+| GET | `/languages/accuracy-by-interface?lang=` | Session accuracy, word attempts, and learner counts by interface language |
 | GET | `/languages/recall-by-practice?lang=` | Average recall grouped by how many times the word was seen before |
 | GET | `/languages/words?lang=&limit=&min_records=&order=` | Hardest or easiest words for one language, ranked by average recall |
 | GET | `/languages/recall-by-time?lang=` | Average recall grouped by time since the word was last practiced |
@@ -148,7 +150,7 @@ The team built the core API together: CSV upload and validation, SQLite storage,
 
 - `GET /data/stats?lang=` (`main.py`): returns the record count, historical accuracy, and session accuracy for one learning language. Results are cached.
 - `DuoStorage.query_stats()` (`src/storage.py`): computes `SUM(history_correct) / SUM(history_seen)` and `SUM(session_correct) / SUM(session_seen)` in SQL. `NULLIF` prevents division by zero, so a language with no data returns `null` instead of an error.
-- `historical_accuracy_by_language()` (`charts.py`): a bar chart of mean historical accuracy by language.
+- `streamlit_app.py` displays a table of historical accuracy percentages by learning language.
 
 **Tests** (`tests/test_api.py`):
 
@@ -156,6 +158,18 @@ The team built the core API together: CSV upload and validation, SQLite storage,
 |---|---|
 | `test_stats_for_language` | For Spanish: 5 records, historical accuracy 13/15, session accuracy 5/6 |
 | `test_stats_unknown_language` | An unknown language returns 0 records and `null` accuracies, not an error |
+
+#### Richy: English Practice Accuracy by Interface Language
+
+**Question**
+
+Does English practice accuracy vary by interface language?
+
+**Implementation**
+
+- `GET /languages/accuracy-by-interface?lang=` (`main.py`) returns session accuracy, word attempts, and distinct learner counts for each interface language. Results are cached by learning language.
+- `DuoStorage.accuracy_by_interface()` (`src/storage.py`) groups records by `ui_language` and computes `SUM(session_correct) / SUM(session_seen)` for each group.
+- `accuracy_by_interface_chart()` (`charts.py`) makes a dot plot of English practice accuracy by interface language in Streamlit. Hovering over a dot shows the accuracy, number of attempts, and number of learners.
 
 ### Jasmine: Recall by Practice
 
