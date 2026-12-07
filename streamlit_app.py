@@ -8,6 +8,21 @@ from api_client import fetch_records
 from charts import accuracy_by_interface_chart, recall_by_dow_chart
 from charts import recall_by_time_chart, word_recall_chart
 
+import subprocess, time, requests
+
+@st.cache_resource
+def start_api():
+    proc = subprocess.Popen(["uvicorn", "src.main:app", "--host", "127.0.0.1", "--port", "8000"])
+    for _ in range(20):
+        try:
+            requests.get("http://127.0.0.1:8000/docs", timeout=1)
+            break
+        except requests.ConnectionError:
+            time.sleep(0.5)
+    return proc
+
+start_api()
+
 LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
               "de": "German", "it": "Italian", "pt": "Portuguese"}
 
@@ -46,6 +61,7 @@ try:
 except requests.RequestException as error:
     logger.warning(f"Cannot retrieve data: {error}")
     st.error("Cannot load data. Check that the API is running.")
+    st.stop()
 
 if not records["data"]:
     st.info("No data available yet. Upload a CSV first.")
