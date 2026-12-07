@@ -244,7 +244,11 @@ def check_language(lang):
 
 @app.get("/languages/words", response_model=list[dict])
 def get_words(
-    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
     limit: int = Query(default=10, ge=1, le=100),
     min_records: int = Query(default=20, ge=1),
     order: str = Query(default="asc", pattern="^(asc|desc)$"),
@@ -264,7 +268,11 @@ def get_words(
 
 @app.get("/languages/recall-by-time", response_model=list[dict])
 def get_recall_by_time(
-    lang: str = Query(..., description="Learning language code, e.g. es, fr, de"),
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
 ):
     """Average recall grouped by time since the word was last practiced."""
     key = cache.make_key("recall_by_time", lang=lang)

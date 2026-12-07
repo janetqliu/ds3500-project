@@ -1,7 +1,6 @@
 import pandas as pd
 import pytest
 
-import main
 from src.storage import DATA_COLUMNS
 
 ALL_DAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
@@ -265,17 +264,17 @@ def test_words_rejects_invalid_order(word_client):
     assert response.status_code == 422
 
 
-def test_words_cached_with_all_params(word_client):
-    """The response is cached under a key that includes every parameter."""
+def test_words_cached_with_all_params(word_client, word_storage):
+    """Repeat requests reuse the cached response; a different parameter is a new cache key."""
     params = {"lang": "es", "limit": 10, "min_records": 2, "order": "asc"}
-    first = word_client.get("/languages/words", params=params)
-    assert first.status_code == 200
+    first = word_client.get("/languages/words", params=params).json()
+    assert len(first) == 2
 
-    key = main.cache.make_key("words", lang="es", limit=10, min_records=2, order="asc")
-    assert main.cache.get(key) == first.json()
+    word_storage.save(word_storage.get().head(1))
 
-    other = main.cache.make_key("words", lang="es", limit=5, min_records=2, order="asc")
-    assert main.cache.get(other) is None
+    assert word_client.get("/languages/words", params=params).json() == first
+
+    assert word_client.get("/languages/words", params={**params, "limit": 5}).json() == []
 
 
 # ---------- storage-level tests ----------
