@@ -19,6 +19,22 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+st.set_page_config(layout="wide")
+
+st.markdown(
+    """
+    <style>
+        .block-container {
+            max-width: 1100px;
+            padding-top: 2rem;
+            padding-bottom: 2rem;
+            margin: auto;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 st.title("Duolingo Language Learning Data Explorer")
 st.write("Explore summaries and trends from Duolingo's student learning trace data.")
 
@@ -76,13 +92,13 @@ except requests.RequestException as error:
     interface_stats = None
 
 if interface_stats:
-    interface_accuracy = pd.DataFrame(interface_stats)
-    interface_accuracy["ui_language"] = interface_accuracy["ui_language"].replace(LANG_NAMES)
-    st.altair_chart(accuracy_by_interface_chart(interface_accuracy), use_container_width=True)
     st.caption(
         "Accuracy is the share of word attempts answered correctly in the recorded sessions. "
         "The groups reflect learners’ app language settings."
     )
+    interface_accuracy = pd.DataFrame(interface_stats)
+    interface_accuracy["ui_language"] = interface_accuracy["ui_language"].replace(LANG_NAMES)
+    st.altair_chart(accuracy_by_interface_chart(interface_accuracy), use_container_width=True)
 elif interface_stats is not None:
     st.info("No English practice accuracy data is available yet.")
 
@@ -99,12 +115,12 @@ except requests.RequestException as error:
 if not result or not result.get("by_language"):
     st.info("No data available yet. Upload a CSV first.")
 else:
+    st.caption("Click a language in the legend to highlight it.")
     dow = pd.DataFrame(result["by_language"])
     dow["language"] = dow["learning_language"].map(LANG_NAMES)
     dow_overall = pd.DataFrame(result["overall"])
 
     st.altair_chart(recall_by_dow_chart(dow, dow_overall), use_container_width=True)
-    st.caption("Click a language in the legend to highlight it.")
     logger.info(f"Displayed day-of-week chart: languages={dow['language'].nunique()}")
 
 
@@ -120,47 +136,50 @@ lang_code = st.selectbox(
 
 language = LANG_NAMES[lang_code]
 
-st.subheader(f"Which {language} words are hardest and easiest to remember?")
+left, right = st.columns(2, gap="large")
 
-col1, col2 = st.columns(2)
+with left:
+    st.subheader(f"Which {language} words are hardest and easiest to remember?")
 
-with col1:
+    chart_area = st.container()  
+
     order_label = st.radio("Show", ["Hardest words", "Easiest words"], horizontal=True)
-with col2:
     word_limit = st.slider("Number of words", 5, 25, 10)
-order = "asc" if order_label == "Hardest words" else "desc"
+    order = "asc" if order_label == "Hardest words" else "desc"
 
-try:
-    words = fetch_records("/languages/words",
-                          {"lang": lang_code, "limit": word_limit, "order": order})
-except requests.RequestException as error:
-    logger.warning(f"Cannot retrieve words: {error}")
-    st.error("Cannot load word data. Check that the API is running.")
-    words = None
+    with chart_area:
+        try:
+            words = fetch_records("/languages/words",
+                                  {"lang": lang_code, "limit": word_limit, "order": order})
+        except requests.RequestException as error:
+            logger.warning(f"Cannot retrieve words: {error}")
+            st.error("Cannot load word data. Check that the API is running.")
+            words = None
 
-if words:
-    words_df = pd.DataFrame(words)
-    st.altair_chart(word_recall_chart(words_df, f"{order_label} in {language}"),
-                    use_container_width=True)
+        if words:
+            words_df = pd.DataFrame(words)
+            st.altair_chart(word_recall_chart(words_df, f"{order_label} in {language}"),
+                            use_container_width=True)
+            logger.info(f"Displayed words: lang={lang_code}, order={order}, rows={len(words_df)}")
+        elif words is not None:
+            st.info("No words have enough practice records for this language yet.")
     st.caption("Only words practiced at least 20 times are included.")
-    logger.info(f"Displayed words: lang={lang_code}, order={order}, rows={len(words_df)}")
-elif words is not None:
-    st.info("No words have enough practice records for this language yet.")
 
-st.subheader(f"Does {language} recall drop the longer learners go without practicing?")
+with right:
+    st.subheader(f"Does {language} recall drop the longer learners go without practicing?")
 
+    try:
+        buckets = fetch_records("/languages/recall-by-time", {"lang": lang_code})
+    except requests.RequestException as error:
+        logger.warning(f"Cannot retrieve recall by time: {error}")
+        st.error("Cannot load forgetting-curve data. Check that the API is running.")
+        buckets = None
 
-try:
-    buckets = fetch_records("/languages/recall-by-time", {"lang": lang_code})
-except requests.RequestException as error:
-    logger.warning(f"Cannot retrieve recall by time: {error}")
-    st.error("Cannot load forgetting-curve data. Check that the API is running.")
-    buckets = None
-
-if buckets:
-    time_df = pd.DataFrame(buckets)
-    st.altair_chart(recall_by_time_chart(time_df, language), use_container_width=True)
-    st.caption("Each point is the average recall for practice that came a certain amount of time after the learner last saw the word.")
-    logger.info(f"Displayed forgetting curve: lang={lang_code}, buckets={len(time_df)}")
-elif buckets is not None:
-    st.info("No forgetting-curve data for this language yet.")
+    if buckets:
+        time_df = pd.DataFrame(buckets)
+        st.altair_chart(recall_by_time_chart(time_df, language), use_container_width=True)
+        st.caption("Each point is the average recall for practice that came a certain "
+                   "amount of time after the learner last saw the word.")
+        logger.info(f"Displayed forgetting curve: lang={lang_code}, buckets={len(time_df)}")
+    elif buckets is not None:
+        st.info("No forgetting-curve data for this language yet.")
