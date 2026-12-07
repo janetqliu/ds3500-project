@@ -223,7 +223,6 @@ def get_language_stats(
         json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
     ),
 ):
-
     # Caching
     key = cache.make_key("data/stats", lang=lang)
     if cache.get(key) is not None:
@@ -240,7 +239,13 @@ def get_language_stats(
 
 
 @app.get("/languages/accuracy-by-interface", response_model=list[dict])
-def get_accuracy_by_interface(lang: str = Query(..., description="Learning language code")):
+def get_accuracy_by_interface(
+    lang: str = Query(
+        ...,
+        description="Learning language code",
+        json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
+    ),
+):
     """Return session accuracy and counts by interface language."""
     key = cache.make_key("accuracy-by-interface", lang=lang)
     cached = cache.get(key)
