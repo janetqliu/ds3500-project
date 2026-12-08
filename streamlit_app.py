@@ -7,6 +7,7 @@ import streamlit as st
 from api_client import fetch_records
 from charts import accuracy_by_interface_chart, recall_by_dow_chart
 from charts import recall_by_time_chart, word_recall_chart
+from charts import recall_by_practice_chart
 
 
 LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
@@ -185,3 +186,33 @@ with right:
         logger.info(f"Displayed forgetting curve: lang={lang_code}, buckets={len(time_df)}")
     elif buckets is not None:
         st.info("No forgetting-curve data for this language yet.")
+        
+st.header("Does more practice lead to better recall?")
+st.write("Pick a language to see whether learners remember words better when they've seen them more times before.")
+
+practice_code = st.selectbox(
+    "Learning language",
+    options=list(LANG_NAMES),
+    format_func=lambda code: LANG_NAMES[code],
+    index=list(LANG_NAMES).index("es"),
+    key="practice_lang",
+)
+practice_language = LANG_NAMES[practice_code]
+
+try:
+    practice = fetch_records("/languages/recall-by-practice", {"lang": practice_code})
+except requests.RequestException as error:
+    logger.warning(f"Cannot retrieve recall by practice: {error}")
+    st.error("Cannot load practice data. Check that the API is running.")
+    practice = None
+
+if practice:
+    practice_df = pd.DataFrame(practice)
+    st.altair_chart(recall_by_practice_chart(practice_df, practice_language),
+                    use_container_width=True)
+    st.caption("Groups are based on how many times the learner had seen the word before "
+               "that session. Words shown more often also tend to be harder, so practice "
+               "and difficulty are mixed together.")
+    logger.info(f"Displayed recall by practice: lang={practice_code}, groups={len(practice_df)}")
+elif practice is not None:
+    st.info("No practice data for this language yet.")

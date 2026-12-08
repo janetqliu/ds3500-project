@@ -3,7 +3,10 @@ import streamlit as st
 import requests
 
 logger = logging.getLogger(__name__)
-API_URL = st.secrets.get("API_URL", "http://127.0.0.1:8000")
+try:
+    API_URL = st.secrets.get("API_URL", "http://127.0.0.1:8000")
+except Exception:
+    API_URL = "http://127.0.0.1:8000"
 
 
 def fetch_records(endpoint, params=None):
