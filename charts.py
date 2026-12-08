@@ -141,3 +141,21 @@ def recall_by_time_chart(buckets: pd.DataFrame, language: str) -> alt.Chart:
                  alt.Tooltip("avg_recall:Q", format=".2%", title="Average Recall"),
                  alt.Tooltip("records:Q", format=",", title="Records")],
     ).properties(title=f"Forgetting Curve: {language}", height=300)
+
+PRACTICE_ORDER = ["1", "2-3", "4-7", "8-15", "16+"]
+
+
+def recall_by_practice_chart(practice: pd.DataFrame, language: str) -> alt.LayerChart:
+    """Bar chart of average recall by how many times the word was seen before."""
+    base = alt.Chart(practice).encode(
+        x=alt.X("times_seen:O", sort=PRACTICE_ORDER, title="Times Seen Before",
+                axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("avg_recall:Q", scale=alt.Scale(domain=[0, 1]),
+                axis=alt.Axis(format=".0%"), title="Average Recall"),
+        tooltip=[alt.Tooltip("times_seen:N", title="Times Seen Before"),
+                 alt.Tooltip("avg_recall:Q", format=".2%", title="Average Recall"),
+                 alt.Tooltip("records:Q", format=",", title="Records")],
+    )
+    bars = base.mark_bar()
+    labels = base.mark_text(dy=-8).encode(text=alt.Text("avg_recall:Q", format=".1%"))
+    return (bars + labels).properties(title=f"Recall by Practice: {language}", height=300)

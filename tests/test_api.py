@@ -1,6 +1,7 @@
 import pandas as pd
 import pytest
-
+import main
+from conftest import GAME_WORD_PAIRS
 from src.storage import DATA_COLUMNS
 
 ALL_DAYS = {"Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"}
@@ -127,7 +128,7 @@ def test_search_unknown_language_returns_empty(client, uploaded_data):
 
 def test_recall_by_dow_requires_data(client):
     response = client.get("/stats/recall-by-day-of-week")
-    assert response.status_code == 400
+    assert response.status_code == 404
 
 
 def test_recall_by_dow_overall(client, uploaded_data):
@@ -323,3 +324,79 @@ def test_recall_by_time_buckets_in_order(word_storage):
         {"time_since_practice": "1-7 days", "avg_recall": 0.4, "records": 1},
         {"time_since_practice": "1 month+", "avg_recall": 1.0, "records": 1},
     ]
+
+# ---------- word game ----------
+
+def test_learner_accuracies_per_user(game_storage):
+    """One accuracy per learner, pooled across the round's words; other languages,
+    unseen sessions, and words outside the round are left out."""
+    accuracies = game_storage.learner_accuracies("es", ["el", "agua", "gato"])
+    assert sorted(accuracies) == [0.0, 0.5, 1.0]
+
+
+def test_learner_accuracies_no_words(game_storage):
+    assert game_storage.learner_accuracies("es", []) == []
+
+
+def test_game_words_returns_n_pairs(game_client):
+    pairs = game_client.get("/game/words", params={"n": 3}).json()
+    assert len(pairs) == 3
+    assert len({p["word"] for p in pairs}) == 3
+    assert all(GAME_WORD_PAIRS[p["word"]] == p["translation"] for p in pairs)
+
+
+@pytest.mark.parametrize("n", [1, 21])
+def test_game_words_rejects_out_of_range_n(game_client, n):
+    assert game_client.get("/game/words", params={"n": n}).status_code == 422
+
+
+def test_game_words_without_word_list(game_client, monkeypatch):
+    monkeypatch.setattr(main, "WORD_PAIRS", {})
+    assert game_client.get("/game/words").status_code == 503
+
+
+def test_game_score_grades_and_computes_percentile(game_client):
+    """2/3 correct beats u2 (0.5) and u3 (0.0) but not u1 (1.0)."""
+    answers = {"el": "the", "agua": "water", "gato": "dog"}
+    body = game_client.post("/game/score", json={"answers": answers}).json()
+
+    assert body["correct"] == 2
+    assert body["total"] == 3
+    assert body["score"] == pytest.approx(2 / 3)
+    assert body["learners_compared"] == 3
+    assert body["percentile"] == pytest.approx(2 / 3)
+
+    results = {r["word"]: r for r in body["results"]}
+    assert results["gato"] == {"word": "gato", "your_answer": "dog",
+                               "correct_answer": "cat", "correct": False}
+    assert results["el"]["correct"] and results["agua"]["correct"]
+
+
+def test_game_score_is_case_insensitive_and_ties_dont_count(game_client):
+    """'El' / 'THE' still matches. A perfect score only beats u2, since u1's 1.0 is a tie."""
+    body = game_client.post("/game/score", json={"answers": {"El": "THE"}}).json()
+    assert body["correct"] == 1
+    assert body["learners_compared"] == 2       # u1 and u2 practiced "el"
+    assert body["percentile"] == pytest.approx(0.5)
+
+
+def test_game_score_too_few_learners(game_client, monkeypatch):
+    monkeypatch.setattr(main, "MIN_LEARNERS", 10)
+    body = game_client.post("/game/score",
+                            json={"answers": {"el": "the", "agua": "water"}}).json()
+    assert body["percentile"] is None
+    assert body["learners_compared"] == 3
+
+
+def test_game_score_rejects_unknown_word(game_client):
+    response = game_client.post("/game/score", json={"answers": {"banana": "banana"}})
+    assert response.status_code == 400
+    assert "Unknown words" in response.json()["detail"]
+
+
+def test_game_score_rejects_empty_answers(game_client):
+    assert game_client.post("/game/score", json={"answers": {}}).status_code == 400
+
+
+def test_game_score_requires_answers_field(game_client):
+    assert game_client.post("/game/score", json={}).status_code == 422

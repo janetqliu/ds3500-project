@@ -1,5 +1,4 @@
 import io
-from pathlib import Path
 
 import pandas as pd
 import pytest
@@ -19,11 +18,12 @@ def test_storage(tmp_path):
 
 
 @pytest.fixture
-def client(test_storage, monkeypatch):
+def client(test_storage, monkeypatch, tmp_path):
     test_cache = DuoCache()
-    test_cache.invalidate() 
+    test_cache.invalidate()
     monkeypatch.setattr(main, "storage", test_storage)
     monkeypatch.setattr(main, "cache", test_cache)
+    monkeypatch.setattr(main, "SEED_CSV", str(tmp_path / "no_seed.csv"))
     with TestClient(main.app) as test_client:
         yield test_client
 
@@ -190,11 +190,63 @@ def word_storage(tmp_path):
 
 
 @pytest.fixture
-def word_client(word_storage, monkeypatch):
+def word_client(word_storage, monkeypatch, tmp_path):
     """A test client that uses word_storage and a fresh cache."""
     test_cache = DuoCache()
     test_cache.invalidate()
     monkeypatch.setattr(main, "storage", word_storage)
     monkeypatch.setattr(main, "cache", test_cache)
+    monkeypatch.setattr(main, "SEED_CSV", str(tmp_path / "no_seed.csv"))
+    with TestClient(main.app) as test_client:
+        yield test_client
+
+GAME_WORD_PAIRS = {"el": "the", "agua": "water", "gato": "cat", "perro": "dog"}
+
+
+def make_game_row(user_id, word, session_seen, session_correct, lang="es"):
+    """Make one fake row for the word game tests (session columns are what matter)."""
+    return {
+        "p_recall": session_correct / session_seen if session_seen else 0.0,
+        "timestamp": 1362076081,
+        "delta": 100,
+        "user_id": user_id,
+        "learning_language": lang,
+        "ui_language": "en",
+        "lexeme_id": f"id_{word}",
+        "lexeme_string": f"{word}/{word}<n>",
+        "history_seen": 1,
+        "history_correct": 1,
+        "session_seen": session_seen,
+        "session_correct": session_correct,
+    }
+
+
+@pytest.fixture
+def game_storage(tmp_path):
+    """Learner accuracies on el/agua/gato: u1 = 1.0, u2 = 0.5, u3 = 0.0."""
+    store = DuoStorage(db_path=tmp_path / "game_test.db")
+    rows = [
+        make_game_row("u1", "el", 4, 4),               # 4/4 = 1.0
+        make_game_row("u2", "el", 2, 1),               # u2 combines el + agua:
+        make_game_row("u2", "agua", 2, 1),             #   (1 + 1) / (2 + 2) = 0.5
+        make_game_row("u3", "agua", 2, 0),             # 0/2 = 0.0
+        make_game_row("u4", "el", 1, 0, lang="fr"),    # wrong language: excluded
+        make_game_row("u5", "el", 0, 0),               # session_seen = 0: excluded
+        make_game_row("u6", "perro", 1, 0),            # word not in the round: excluded
+    ]
+    store.save(pd.DataFrame(rows, columns=DATA_COLUMNS))
+    return store
+
+
+@pytest.fixture
+def game_client(game_storage, monkeypatch, tmp_path):
+    """A test client with a fixed word list and MIN_LEARNERS lowered to 1."""
+    test_cache = DuoCache()
+    test_cache.invalidate()
+    monkeypatch.setattr(main, "storage", game_storage)
+    monkeypatch.setattr(main, "cache", test_cache)
+    monkeypatch.setattr(main, "SEED_CSV", str(tmp_path / "no_seed.csv"))
+    monkeypatch.setattr(main, "WORD_PAIRS", dict(GAME_WORD_PAIRS))
+    monkeypatch.setattr(main, "MIN_LEARNERS", 1)
     with TestClient(main.app) as test_client:
         yield test_client

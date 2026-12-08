@@ -17,6 +17,8 @@ The analysis features answer 5 questions:
 4. Which words are the hardest and easiest to remember, and how much do learners forget the longer they go without practicing?
 5. Does English practice accuracy vary by interface language?
 
+The app also includes an interactive word game: users match Spanish words to their English translations, and the app tells them what percentage of Duolingo learners in the dataset they outperformed on those same words.
+
 ## Project Structure
 
 ```
@@ -46,7 +48,8 @@ ds3500-project/
 │   ├── conftest.py         # Fixtures: test client, temp database, sample data
 │   └── test_api.py
 └── data/       
-│   └── dataset.csv         # A randomized sample of the full dataset
+│   ├── dataset.csv         # A randomized sample of the full dataset
+│   └── word_pairs.csv   # Spanish–English word pairs for the word game
 └── team/ 
 │   ├── isha.md             # Starter files of our planned features
 │   ├── janet.md  
@@ -88,7 +91,8 @@ source venv/bin/activate
 python -m streamlit run streamlit_app.py
 ```
 
-Open http://localhost:8501. If the dashboard says it can't load data, check that Terminal 1 is still running and that a CSV has been uploaded.
+Open http://localhost:8501. On startup, the API loads `data/dataset.csv` into the database if it is empty, so the dashboard has data right away. If the dashboard says it can't load data, check that Terminal 1 is still running.
+
 
 ### Endpoints
 
@@ -105,6 +109,8 @@ Open http://localhost:8501. If the dashboard says it can't load data, check that
 | GET | `/languages/recall-by-practice?lang=` | Average recall grouped by how many times the word was seen before |
 | GET | `/languages/words?lang=&limit=&min_records=&order=` | Hardest or easiest words for one language, ranked by average recall |
 | GET | `/languages/recall-by-time?lang=` | Average recall grouped by time since the word was last practiced |
+| GET | `/game/words?n=` | `n` random Spanish–English word pairs (2–20) for one game round |
+| POST | `/game/score` | Grade a round's answers and compare the score with Duolingo learners on the same words |
 
 ## Running Tests
 
@@ -137,7 +143,7 @@ The team built the core API together: CSV upload and validation, SQLite storage,
 
 | Test | What it checks |
 |---|---|
-| `test_recall_by_dow_requires_data` | Returns 400 when no data has been uploaded |
+| `test_recall_by_dow_requires_data` | Returns 404 when no data has been uploaded |
 | `test_recall_by_dow_overall` | All 7 weekdays are present, counts total 9, and the duplicate row is counted. `AVG` skips the missing `p_recall` while `COUNT(*)` still counts that row |
 | `test_recall_by_dow_per_language` | Per-language means are correct (e.g. French on Monday = 0.75), and no row appears for a language/day pair with no data |
 | `test_recall_by_day_of_week_storage` | Storage-level test: 5 rows sharing one Thursday timestamp give a single Thursday group with mean 0.68 |
@@ -211,3 +217,33 @@ Does English practice accuracy vary by interface language?
 | `test_word_recall_hardest_first_skips_rare_words` | Storage-level test: hardest words come first with the correct averages, and a word with fewer than `min_records` rows is left out |
 | `test_word_recall_easiest_first` | Storage-level test: `order="desc"` flips the ranking |
 | `test_recall_by_time_buckets_in_order` | Storage-level test: rows are grouped into time buckets from shortest to longest, with the correct counts and averages |
+
+#### Janet Liu: Word Matching Game
+
+**Question:** How does a user's knowledge of common Spanish words compare with Duolingo learners'?
+
+**Implementation:**
+
+- `GET /game/words?n=` (`main.py`): returns `n` random Spanish–English pairs from `data/word_pairs_es.csv`. It returns `503` if the word list is missing and `422` if `n` is outside 2–20.
+- `POST /game/score` (`main.py`): takes the user's answers as `{spanish_word: chosen_translation}` and grades them on the server, so the answer key never goes to the browser. Matching ignores case. It returns the number correct, per-word feedback, and a percentile. It returns `400` for empty answers or words not in the word list.
+- `DuoStorage.learner_accuracies()` (`src/storage.py`): for the round's words, computes each Duolingo learner's session accuracy (`SUM(session_correct) / SUM(session_seen)`, grouped by `user_id`) in SQL. The word is taken from `lexeme_string` (the part before `/`). Rows with no session attempts or invalid counts are excluded.
+- **Percentile:** the share of learners whose accuracy is strictly lower than the user's score. Ties don't count as "better," so a perfect score doesn't automatically mean 100%. If fewer than `MIN_LEARNERS` (20) learners practiced the round's words, no percentile is shown.
+- `streamlit_app.py`: a game card with one dropdown per word, per-word ✅/❌ feedback, the percentile message, and a "New round" button. Each round has its own ID in `st.session_state`, so a new round never shows the previous round's selections.
+
+**Limitation:** the comparison is approximate. The game is a multiple-choice match, while Duolingo sessions mix exercise types, and a learner counts even if they practiced only some of the round's words.
+
+**Tests** (`tests/test_api.py`, with `game_storage` and `game_client` fixtures in `tests/conftest.py`):
+
+| Test | What it checks |
+|---|---|
+| `test_learner_accuracies_per_user` | Storage-level test: one accuracy per learner, pooled across words. Other languages, rows with `session_seen = 0`, and words outside the round are excluded |
+| `test_learner_accuracies_no_words` | Storage returns an empty list when no words are given |
+| `test_game_words_returns_n_pairs` | Returns `n` distinct pairs with the correct translations |
+| `test_game_words_rejects_out_of_range_n` | Returns 422 for `n` = 1 or 21 |
+| `test_game_words_without_word_list` | Returns 503 when the word list is missing |
+| `test_game_score_grades_and_computes_percentile` | 2/3 correct gives the right per-word results and beats 2 of 3 learners |
+| `test_game_score_is_case_insensitive_and_ties_dont_count` | `"El"`/`"THE"` is graded correct, and a perfect score doesn't beat a learner tied at 1.0 |
+| `test_game_score_too_few_learners` | No percentile is shown when fewer than `MIN_LEARNERS` learners match |
+| `test_game_score_rejects_unknown_word` | Returns 400 for a word not in the list |
+| `test_game_score_rejects_empty_answers` | Returns 400 for an empty round |
+| `test_game_score_requires_answers_field` | Returns 422 when `answers` is missing |
