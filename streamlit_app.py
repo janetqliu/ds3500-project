@@ -119,12 +119,6 @@ elif interface_stats:
             accuracy_by_interface_chart(interface_accuracy, metric_title, accuracy_values, english_average),
             use_container_width=True,
         )
-        if pd.notna(english_average):
-            st.caption(f"Dashed line shows overall English {metric_title.lower()} ({english_average:.2%}).")
-        group_accuracy = interface_accuracy["accuracy"].dropna()
-        if len(group_accuracy) > 1:
-            gap = 100 * (group_accuracy.max() - group_accuracy.min())
-            st.caption(f"The highest and lowest interface groups differ by {gap:.2f} percentage points.")
     else:
         st.info(f"No English {metric_title.lower()} data is available by interface language.")
 else:
