@@ -17,3 +17,9 @@ def fetch_records(endpoint, params=None):
     records = response.json()
     logger.debug(f"Fetched {endpoint}: rows={len(records)}")
     return records
+
+def post_records(path, payload):
+    """POST JSON to the API and return the parsed response."""
+    response = requests.post(f"{API_URL}{path}", json=payload, timeout=10)
+    response.raise_for_status()
+    return response.json()

@@ -4,10 +4,13 @@ import pandas as pd
 import requests
 import streamlit as st
 
-from api_client import fetch_records
+from api_client import fetch_records, post_records
 from charts import accuracy_by_interface_chart, recall_by_dow_chart
 from charts import recall_by_time_chart, word_recall_chart
 from charts import recall_by_practice_chart
+
+import random
+import uuid
 
 
 LANG_NAMES = {"en": "English", "es": "Spanish", "fr": "French",
@@ -39,6 +42,71 @@ st.markdown(
 
 st.title("Duolingo Language Learning Data Explorer")
 st.write("Explore summaries and trends from Duolingo's student learning trace data.")
+
+
+def new_round(n=6):
+    pairs = fetch_records("/game/words", {"n": n})
+    options = [p["translation"] for p in pairs]
+    random.shuffle(options)
+    st.session_state.game = {"id": uuid.uuid4().hex, "pairs": pairs, "options": options}
+    st.session_state.game_result = None
+
+
+def word_game():
+    st.header("Word Game! Match Spanish → English")
+
+    if "game" not in st.session_state:
+        try:
+            new_round()
+        except requests.RequestException as error:
+            logger.warning(f"Cannot load game words: {error}")
+            st.error("Cannot load the word game. Check that the API is running.")
+            return
+
+    game = st.session_state.game
+
+    with st.form(f"match_{game['id']}"):
+        answers = {}
+        for p in game["pairs"]:
+            answers[p["word"]] = st.selectbox(
+                f"**{p['word']}**",
+                ["— pick a translation —"] + game["options"],
+                key=f"ans_{game['id']}_{p['word']}",
+            )
+        submitted = st.form_submit_button("Check answers")
+
+    if submitted:
+        if any(a.startswith("—") for a in answers.values()):
+            st.warning("Match every word before checking.")
+        else:
+            try:
+                st.session_state.game_result = post_records("/game/score", {"answers": answers})
+            except requests.RequestException as error:
+                logger.warning(f"Cannot score game: {error}")
+                st.error("Scoring failed. Try again.")
+
+    game_result = st.session_state.get("game_result")
+    if game_result:
+        st.subheader(f"You got {game_result['correct']}/{game_result['total']}")
+        if game_result["percentile"] is not None:
+            st.success(f"You did better than {game_result['percentile']:.0%} of Duolingo learners "
+                       f"on these words ({game_result['learners_compared']} learners compared).")
+        else:
+            st.info("Not enough learner data on these words to compare yet.")
+        for r in game_result["results"]:
+            mark = "✅" if r["correct"] else f"❌ (answer: {r['correct_answer']})"
+            st.write(f"{r['word']} → {r['your_answer']} {mark}")
+
+    if st.button("New round"):
+        try:
+            new_round()
+            st.rerun()
+        except requests.RequestException as error:
+            logger.warning(f"Cannot start new round: {error}")
+            st.error("Cannot load new words. Check that the API is running.")
+
+
+word_game()
 
 st.header("Our Dataset")
 st.write("This application explores Duolingo's spaced-repetition learning traces: about 13 million records of learners practicing words in six languages (English, Spanish, French, German, Italian, Portuguese). Each record shows how often a learner had seen and answered a word correctly before a session, and what share of the word's appearances they recalled in that session.")

@@ -270,3 +270,26 @@ class DuoStorage:
         finally:
             connection.close()
 
+    def learner_accuracies(self, lang, words):
+        """Return each learner's session accuracy on the given words (one float per user)."""
+        if not words:
+            return []
+        placeholders = ", ".join("?" for _ in words)
+        sql_statement = f"""
+            SELECT 1.0 * SUM(session_correct) / SUM(session_seen) AS acc
+            FROM duo_data
+            WHERE learning_language = ?
+              AND lower(substr(lexeme_string, 1, instr(lexeme_string, '/') - 1)) IN ({placeholders})
+              AND session_seen > 0
+              AND session_correct BETWEEN 0 AND session_seen
+            GROUP BY user_id
+        """
+        connection = get_connection(self.db_path)
+        try:
+            rows = connection.execute(sql_statement, (lang, *words)).fetchall()
+            logger.debug("Learner accuracies: lang=%s, words=%d, learners=%d",
+                         lang, len(words), len(rows))
+            return [row["acc"] for row in rows]
+        finally:
+            connection.close()
+
