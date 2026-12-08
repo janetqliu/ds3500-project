@@ -30,20 +30,22 @@ SEED_CSV = os.getenv("DUO_SEED_CSV", "data/dataset.csv")
 storage = DuoStorage(db_path=os.getenv("DUO_DB_PATH", "data/duo_data.db"))
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup
-    if storage.count_data() == 0 and os.path.exists(SEED_CSV):
-        df = pd.read_csv(SEED_CSV)
-        storage.save(df)
-        logger.info("Seeded duo_data from %s: rows=%d", SEED_CSV, len(df))
-    yield
-
-
 app = FastAPI(title="Duolingo Learning API", version="1.0.0", lifespan=lifespan)
 app.middleware("http")(log_requests)
 storage = DuoStorage()
 cache = DuoCache()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    count = storage.count_data()
+    exists = os.path.exists(SEED_CSV)
+    logger.info("Lifespan startup: cwd=%s, seed=%s, exists=%s, rows=%d",
+                os.getcwd(), SEED_CSV, exists, count)
+    if count == 0 and exists:
+        df = pd.read_csv(SEED_CSV)
+        storage.save(df)
+        logger.info("Seeded duo_data: rows=%d", len(df))
+    yield
 
 
 @app.get("/health", response_model=HealthResponse)
