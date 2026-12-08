@@ -185,7 +185,7 @@ def recall_by_day_of_week():
         return cached
 
     if storage.count_data() == 0:
-        raise HTTPException(status_code=400, detail="No data is stored. Upload a CSV first.")
+        raise HTTPException(status_code=404, detail="No data is stored. Upload a CSV first.")
 
     result = storage.recall_by_day_of_week()
     cache.set(key, result)
