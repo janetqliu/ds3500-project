@@ -21,6 +21,8 @@ from src.storage import DATA_COLUMNS
 
 from src import DuolingoProcessingReport, ProcessConfig
 from data_pipeline import create_cleaning_report, process_data, validate_dataframe
+import random
+from pydantic import BaseModel
 
 
 setup_logging(verbose=True)
@@ -29,6 +31,22 @@ logger = logging.getLogger(__name__)
 SEED_CSV = os.getenv("DUO_SEED_CSV", "data/dataset.csv")
 storage = DuoStorage(db_path=os.getenv("DUO_DB_PATH", "data/duo_data.db"))
 cache = DuoCache()
+
+WORD_PAIRS_CSV = os.getenv("DUO_WORD_PAIRS_CSV", "data/word_pairs.csv")
+GAME_LANG = "es"
+MIN_LEARNERS = 20  # don't report a percentile from too few learners
+
+try:
+    _pairs_df = pd.read_csv(WORD_PAIRS_CSV)
+    WORD_PAIRS = dict(zip(_pairs_df["word"].str.strip().str.lower(),
+                          _pairs_df["translation"].str.strip()))
+except FileNotFoundError:
+    WORD_PAIRS = {}
+    logger.warning("Word pairs file not found: %s", WORD_PAIRS_CSV)
+
+
+class GameAnswers(BaseModel):
+    answers: dict[str, str]  # spanish word -> chosen english translation
 
 
 @asynccontextmanager
@@ -330,3 +348,51 @@ def get_recall_by_time(
     cache.set(key, results)
     logger.info(f"Retrieved recall by time: lang={lang}, buckets={len(results)}")
     return results
+
+@app.get("/game/words", response_model=list[dict])
+def get_game_words(n: int = Query(default=5, ge=2, le=20)):
+    """Return n random Spanish-English pairs for one matching round."""
+    if not WORD_PAIRS:
+        raise HTTPException(status_code=503, detail="Word list is not available.")
+    words = random.sample(list(WORD_PAIRS), k=min(n, len(WORD_PAIRS)))
+    return [{"word": w, "translation": WORD_PAIRS[w]} for w in words]
+
+
+@app.post("/game/score", response_model=dict)
+def score_game(payload: GameAnswers):
+    """Grade a round and compare the score with Duolingo learners on the same words."""
+    words = [w.strip().lower() for w in payload.answers]
+    unknown = [w for w in words if w not in WORD_PAIRS]
+    if not words or unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown words: {unknown}")
+
+    results = []
+    for word, chosen in payload.answers.items():
+        key = word.strip().lower()
+        correct_answer = WORD_PAIRS[key]
+        results.append({
+            "word": key,
+            "your_answer": chosen,
+            "correct_answer": correct_answer,
+            "correct": chosen.strip().lower() == correct_answer.lower(),
+        })
+
+    correct = sum(r["correct"] for r in results)
+    score = correct / len(results)
+
+    accuracies = storage.learner_accuracies(GAME_LANG, words)
+    if len(accuracies) >= MIN_LEARNERS:
+        percentile = sum(acc < score for acc in accuracies) / len(accuracies)
+    else:
+        percentile = None
+
+    logger.info("Game scored: correct=%d/%d, learners=%d, percentile=%s",
+                correct, len(results), len(accuracies), percentile)
+    return {
+        "correct": correct,
+        "total": len(results),
+        "score": score,
+        "percentile": percentile,
+        "learners_compared": len(accuracies),
+        "results": results,
+    }
