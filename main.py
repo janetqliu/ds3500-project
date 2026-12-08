@@ -1,9 +1,10 @@
 import io
 import logging
 from pathlib import Path
-
+from contextlib import asynccontextmanager
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+import os
 
 from src import (
     DuoCache,
@@ -21,10 +22,25 @@ from src.storage import DATA_COLUMNS
 from src import DuolingoProcessingReport, ProcessConfig
 from data_pipeline import create_cleaning_report, process_data, validate_dataframe
 
+
 setup_logging(verbose=True)
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Duolingo Learning API", version="1.0.0")
+SEED_CSV = os.getenv("DUO_SEED_CSV", "data/dataset.csv")
+storage = DuoStorage(db_path=os.getenv("DUO_DB_PATH", "data/duo_data.db"))
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup
+    if storage.count_data() == 0 and os.path.exists(SEED_CSV):
+        df = pd.read_csv(SEED_CSV)
+        storage.save(df)
+        logger.info("Seeded duo_data from %s: rows=%d", SEED_CSV, len(df))
+    yield
+
+
+app = FastAPI(title="Duolingo Learning API", version="1.0.0", lifespan=lifespan)
 app.middleware("http")(log_requests)
 storage = DuoStorage()
 cache = DuoCache()
@@ -34,6 +50,13 @@ cache = DuoCache()
 def health_check():
     """Return the application status and version."""
     return {"status": "ok", "version": app.version}
+
+@app.on_event("startup")
+def seed_if_empty():
+    if storage.count_data() == 0 and os.path.exists(SEED_CSV):
+        df = pd.read_csv(SEED_CSV)
+        storage.save(df)
+        logger.info("Seeded duo_data from %s: rows=%d", SEED_CSV, len(df))
 
 @app.post("/upload", response_model=DuolingoUploadInfo)
 async def upload_data(file: UploadFile = File(...)):
