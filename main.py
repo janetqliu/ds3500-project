@@ -28,12 +28,8 @@ logger = logging.getLogger(__name__)
 
 SEED_CSV = os.getenv("DUO_SEED_CSV", "data/dataset.csv")
 storage = DuoStorage(db_path=os.getenv("DUO_DB_PATH", "data/duo_data.db"))
-
-
-app = FastAPI(title="Duolingo Learning API", version="1.0.0", lifespan=lifespan)
-app.middleware("http")(log_requests)
-storage = DuoStorage()
 cache = DuoCache()
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -48,17 +44,15 @@ async def lifespan(app: FastAPI):
     yield
 
 
+app = FastAPI(title="Duolingo Learning API", version="1.0.0", lifespan=lifespan)
+app.middleware("http")(log_requests)
+
+
 @app.get("/health", response_model=HealthResponse)
 def health_check():
     """Return the application status and version."""
     return {"status": "ok", "version": app.version}
 
-@app.on_event("startup")
-def seed_if_empty():
-    if storage.count_data() == 0 and os.path.exists(SEED_CSV):
-        df = pd.read_csv(SEED_CSV)
-        storage.save(df)
-        logger.info("Seeded duo_data from %s: rows=%d", SEED_CSV, len(df))
 
 @app.post("/upload", response_model=DuolingoUploadInfo)
 async def upload_data(file: UploadFile = File(...)):
@@ -250,8 +244,11 @@ def get_language_stats(
 ):
     # Caching
     key = cache.make_key("data/stats", lang=lang)
-    if cache.get(key) is not None:
-        return cache.get(key)
+    cached = cache.get(key)
+    
+    if cached is not None:
+        return cached
+
 
     # Query if Miss
     try:
