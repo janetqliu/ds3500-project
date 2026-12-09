@@ -10,6 +10,7 @@ class DuoCache:
         self.client = fakeredis.FakeRedis(decode_responses=True)
 
     def make_key(self, endpoint, **params):
+        # Key is created through endpoint & all params in endpoint
         encoded_params = json.dumps(params, sort_keys=True)
         return f"Duolingo:{endpoint}:{encoded_params}"
 

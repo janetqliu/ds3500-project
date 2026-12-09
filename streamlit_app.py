@@ -5,7 +5,7 @@ import requests
 import streamlit as st
 
 from api_client import fetch_records, post_records
-from charts import accuracy_by_interface_chart, recall_by_dow_chart
+from charts import accuracy_by_interface_chart, accuracy_by_language_chart, recall_by_dow_chart
 from charts import recall_by_time_chart, word_recall_chart
 from charts import recall_by_practice_chart
 
@@ -128,51 +128,71 @@ with st.container(border=True):
         logger.info(f"Displayed sample data: rows={len(duo_df)}")
 
 
-st.header("Historical Accuracy by Learning Language")
+st.header("Practice Accuracy by Learning Language")
+accuracy_options = {"Historical Accuracy": "historical_accuracy", "Session Accuracy": "session_accuracy"}
+metric_title = st.radio("Accuracy measure for both charts", list(accuracy_options), horizontal=True)
+metric = accuracy_options[metric_title]
+if metric == "historical_accuracy":
+    st.caption("Historical accuracy is the share of prior word attempts answered correctly.")
+else:
+    st.caption("Session accuracy is the share of word attempts answered correctly in the recorded sessions.")
 
 try:
     stats = [fetch_records("/data/stats", {"lang": code}) for code in LANG_NAMES]
 except requests.RequestException as error:
-    logger.warning(f"Cannot retrieve historical accuracy: {error}")
-    st.error("Cannot load historical accuracy. Check that the API is running.")
+    logger.warning(f"Cannot retrieve accuracy by learning language: {error}")
+    st.error("Cannot load accuracy by learning language. Check that the API is running.")
     stats = None
-
-if stats is not None:
-    accuracy_rows = [
-        {
-            "Learning Language": LANG_NAMES[row["language"]],
-            "Historical Accuracy": row["historical_accuracy"],
-        }
-        for row in stats if row["record_count"]
-    ]
-    if accuracy_rows:
-        historical_accuracy = pd.DataFrame(accuracy_rows)
-        st.dataframe(
-            historical_accuracy.style.format({"Historical Accuracy": "{:.2%}"}, na_rep="—"),
-            hide_index=True,
-        )
-    else:
-        st.info("No historical accuracy data is available yet.")
-
-
-st.header("Does English practice accuracy vary by interface language?")
 
 try:
     interface_stats = fetch_records("/languages/accuracy-by-interface", {"lang": "en"})
 except requests.RequestException as error:
     logger.warning(f"Cannot retrieve accuracy by interface language: {error}")
-    st.error("Cannot load practice accuracy. Check that the API is running.")
     interface_stats = None
 
-if interface_stats:
-    st.caption(
-        "Accuracy is the share of word attempts answered correctly in the recorded sessions. "
-        "The groups reflect learners’ app language settings."
-    )
+accuracy_values = [0.85, 0.95]
+
+english_average = None
+if stats is not None:
+    language_accuracy = pd.DataFrame([row for row in stats if row["record_count"]])
+    if not language_accuracy.empty:
+        language_accuracy["language"] = language_accuracy["language"].replace(LANG_NAMES)
+        language_accuracy["accuracy"] = language_accuracy[metric]
+        english_average = next((row[metric] for row in stats if row["language"] == "en"), None)
+        if language_accuracy["accuracy"].notna().any():
+            st.altair_chart(accuracy_by_language_chart(language_accuracy, metric_title, accuracy_values),
+                            use_container_width=True)
+        else:
+            st.info(f"No {metric_title.lower()} data is available for these languages.")
+        table = language_accuracy[["language", "accuracy", "record_count"]].rename(columns={
+            "language": "Learning Language", "accuracy": metric_title, "record_count": "Lesson Count",
+        })
+        st.dataframe(table.style.format({metric_title: "{:.2%}"}, na_rep="—"), hide_index=True)
+    else:
+        st.info("No accuracy data is available yet.")
+
+
+st.header("Does English practice accuracy vary by interface language?")
+
+if interface_stats is None:
+    st.error("Cannot load practice accuracy. Check that the API is running.")
+elif interface_stats:
     interface_accuracy = pd.DataFrame(interface_stats)
-    interface_accuracy["ui_language"] = interface_accuracy["ui_language"].replace(LANG_NAMES)
-    st.altair_chart(accuracy_by_interface_chart(interface_accuracy), use_container_width=True)
-elif interface_stats is not None:
+    if metric in interface_accuracy and interface_accuracy[metric].notna().any():
+        interface_accuracy["ui_language"] = interface_accuracy["ui_language"].replace(LANG_NAMES)
+        attempts = "historical_attempts" if metric == "historical_accuracy" else "attempts"
+        learners = "historical_learners" if metric == "historical_accuracy" else "learners"
+        interface_accuracy = interface_accuracy.assign(
+            accuracy=interface_accuracy[metric], word_attempts=interface_accuracy[attempts],
+            learner_count=interface_accuracy[learners],
+        )
+        st.altair_chart(
+            accuracy_by_interface_chart(interface_accuracy, metric_title, accuracy_values, english_average),
+            use_container_width=True,
+        )
+    else:
+        st.info(f"No English {metric_title.lower()} data is available by interface language.")
+else:
     st.info("No English practice accuracy data is available yet.")
 
 
@@ -256,7 +276,8 @@ with right:
         logger.info(f"Displayed forgetting curve: lang={lang_code}, buckets={len(time_df)}")
     elif buckets is not None:
         st.info("No forgetting-curve data for this language yet.")
-        
+
+
 st.header("Does more practice lead to better recall?")
 st.write("Pick a language to see whether learners remember words better when they've seen them more times before.")
 

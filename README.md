@@ -148,7 +148,7 @@ The team built the core API together: CSV upload and validation, SQLite storage,
 | `test_recall_by_dow_per_language` | Per-language means are correct (e.g. French on Monday = 0.75), and no row appears for a language/day pair with no data |
 | `test_recall_by_day_of_week_storage` | Storage-level test: 5 rows sharing one Thursday timestamp give a single Thursday group with mean 0.68 |
 
-### Richy: Historical Accuracy by Language
+### Richy: Practice Accuracy by Learning Language
 
 **Question:** How accurate are learners in each language, across all past practice and within a session?
 
@@ -156,7 +156,7 @@ The team built the core API together: CSV upload and validation, SQLite storage,
 
 - `GET /data/stats?lang=` (`main.py`): returns the record count, historical accuracy, and session accuracy for one learning language. Results are cached.
 - `DuoStorage.query_stats()` (`src/storage.py`): computes `SUM(history_correct) / SUM(history_seen)` and `SUM(session_correct) / SUM(session_seen)` in SQL. `NULLIF` prevents division by zero, so a language with no data returns `null` instead of an error.
-- `streamlit_app.py` displays a table of historical accuracy percentages by learning language.
+- `streamlit_app.py` displays a dot plot and a table by learning language. The Historical Accuracy / Session Accuracy selector also controls the English interface chart.
 
 **Tests** (`tests/test_api.py`):
 
@@ -173,9 +173,9 @@ Does English practice accuracy vary by interface language?
 
 **Implementation**
 
-- `GET /languages/accuracy-by-interface?lang=` (`main.py`) returns session accuracy, word attempts, and distinct learner counts for each interface language. Results are cached by learning language.
-- `DuoStorage.accuracy_by_interface()` (`src/storage.py`) groups records by `ui_language` and computes `SUM(session_correct) / SUM(session_seen)` for each group.
-- `accuracy_by_interface_chart()` (`charts.py`) makes a dot plot of English practice accuracy by interface language in Streamlit. Hovering over a dot shows the accuracy, number of attempts, and number of learners.
+- `GET /languages/accuracy-by-interface?lang=` (`main.py`) returns historical and session accuracy, word attempts, and distinct learner counts for each interface language. Results are cached by learning language.
+- `DuoStorage.accuracy_by_interface()` (`src/storage.py`) divides total correct attempts by total attempts for each measure within each interface group. Each calculation uses rows with valid counts for that measure.
+- `accuracy_by_interface_chart()` (`charts.py`) uses the same accuracy measure and scale as the learning-language chart. The dashed line shows overall English accuracy for that measure, and each dot shows the group's accuracy, word attempts, and learner count on hover.
 
 ### Jasmine: Recall by Practice
 

@@ -266,8 +266,6 @@ def get_language_stats(
     
     if cached is not None:
         return cached
-
-
     # Query if Miss
     try:
         stats = storage.query_stats(lang)
@@ -286,7 +284,7 @@ def get_accuracy_by_interface(
         json_schema_extra={"enum": ["de", "en", "es", "fr", "it", "pt"]},
     ),
 ):
-    """Return session accuracy and counts by interface language."""
+    """Return historical and session accuracy and counts by interface language."""
     key = cache.make_key("accuracy-by-interface", lang=lang)
     cached = cache.get(key)
     if cached is not None:

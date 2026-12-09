@@ -1,12 +1,15 @@
 import logging
 import streamlit as st
 import requests
+from streamlit.errors import StreamlitSecretNotFoundError
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_API_URL = "http://127.0.0.1:8000"
 try:
-    API_URL = st.secrets.get("API_URL", "http://127.0.0.1:8000")
-except Exception:
-    API_URL = "http://127.0.0.1:8000"
+    API_URL = st.secrets.get("API_URL", DEFAULT_API_URL)
+except StreamlitSecretNotFoundError:
+    API_URL = DEFAULT_API_URL
 
 
 def fetch_records(endpoint, params=None):
@@ -17,6 +20,7 @@ def fetch_records(endpoint, params=None):
     records = response.json()
     logger.debug(f"Fetched {endpoint}: rows={len(records)}")
     return records
+
 
 def post_records(path, payload):
     """POST JSON to the API and return the parsed response."""

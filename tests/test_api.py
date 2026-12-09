@@ -251,6 +251,54 @@ def test_stats_unknown_language(client, uploaded_data):
     }
 
 
+# ---------- /languages/accuracy-by-interface ----------
+
+def test_accuracy_by_interface_groups_english_practice(client, upload, sample_df):
+    rows = sample_df.head(4).assign(
+        learning_language=["en", "en", "en", "fr"],
+        ui_language=["es", "es", "pt", "es"],
+    )
+    assert upload(rows).status_code == 200
+
+    response = client.get("/languages/accuracy-by-interface", params={"lang": "en"})
+    assert response.status_code == 200
+    groups = {row["ui_language"]: row for row in response.json()}
+    assert set(groups) == {"es", "pt"}
+    assert groups["es"] == {
+        "ui_language": "es",
+        "historical_accuracy": pytest.approx(6 / 7),
+        "session_accuracy": pytest.approx(2 / 3),
+        "historical_attempts": 7,
+        "historical_learners": 1,
+        "attempts": 3,
+        "learners": 1,
+    }
+    assert groups["pt"]["historical_accuracy"] == 1.0
+    assert groups["pt"]["session_accuracy"] == 1.0
+
+
+def test_accuracy_by_interface_validates_each_metric(client, upload, sample_df):
+    rows = sample_df.head(4).assign(
+        learning_language="en",
+        ui_language=["es", "pt", "fr", ""],
+        history_correct=[2, 6, 4, 6],
+        session_seen=[0, 2, 0, 4],
+        session_correct=[0, 1, 0, 3],
+    )
+    assert upload(rows).status_code == 200
+
+    response = client.get("/languages/accuracy-by-interface", params={"lang": "en"})
+    assert response.status_code == 200
+    groups = {row["ui_language"]: row for row in response.json()}
+    assert set(groups) == {"es", "pt"}
+    assert groups["es"]["historical_accuracy"] == 1.0
+    assert groups["es"]["session_accuracy"] is None
+    assert groups["es"]["attempts"] == groups["es"]["learners"] == 0
+    assert groups["pt"]["session_accuracy"] == 0.5
+    assert groups["pt"]["historical_accuracy"] is None
+    assert groups["pt"]["historical_attempts"] == groups["pt"]["historical_learners"] == 0
+
+
 # ---------- /languages/words and /languages/recall-by-time ----------
 
 def test_words_and_recall_by_time_unknown_language(word_client):

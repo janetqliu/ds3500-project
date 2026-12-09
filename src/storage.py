@@ -164,17 +164,26 @@ class DuoStorage:
             connection.close()
             
     def accuracy_by_interface(self, lang):
-        """Return session accuracy grouped by interface language."""
+        """Return historical and session accuracy grouped by interface language."""
         sql_statement = """
+            WITH practice AS (
+                SELECT *,
+                       history_seen > 0 AND history_correct BETWEEN 0 AND history_seen AS valid_history,
+                       session_seen > 0 AND session_correct BETWEEN 0 AND session_seen AS valid_session
+                FROM duo_data
+                WHERE learning_language = ? AND ui_language <> ''
+            )
             SELECT ui_language,
-                   1.0 * SUM(session_correct) / SUM(session_seen) AS session_accuracy,
-                   SUM(session_seen) AS attempts,
-                   COUNT(DISTINCT user_id) AS learners
-            FROM duo_data
-            WHERE learning_language = ?
-                AND ui_language <> ''
-                AND session_seen > 0
-                AND session_correct BETWEEN 0 AND session_seen
+                   1.0 * SUM(CASE WHEN valid_history THEN history_correct END)
+                       / SUM(CASE WHEN valid_history THEN history_seen END) AS historical_accuracy,
+                   1.0 * SUM(CASE WHEN valid_session THEN session_correct END)
+                       / SUM(CASE WHEN valid_session THEN session_seen END) AS session_accuracy,
+                   SUM(CASE WHEN valid_history THEN history_seen ELSE 0 END) AS historical_attempts,
+                   COUNT(DISTINCT CASE WHEN valid_history THEN user_id END) AS historical_learners,
+                   SUM(CASE WHEN valid_session THEN session_seen ELSE 0 END) AS attempts,
+                   COUNT(DISTINCT CASE WHEN valid_session THEN user_id END) AS learners
+            FROM practice
+            WHERE valid_history OR valid_session
             GROUP BY ui_language
             ORDER BY session_accuracy DESC, ui_language
         """

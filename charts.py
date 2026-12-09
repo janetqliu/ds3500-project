@@ -76,17 +76,40 @@ def historical_accuracy_by_language(dow: pd.DataFrame) -> alt.Chart:
     return chart
 
 
-def accuracy_by_interface_chart(accuracy: pd.DataFrame) -> alt.Chart:
-    """Compare session accuracy across interface languages."""
+def accuracy_by_language_chart(accuracy, metric_title, domain) -> alt.Chart:
+    """Compare accuracy across learning languages, highlighting English."""
     return alt.Chart(accuracy).mark_circle(size=130).encode(
-        x=alt.X("session_accuracy:Q", title="Session Accuracy",
-                scale=alt.Scale(domain=[0.85, 0.95]), axis=alt.Axis(format=".0%")),
-        y=alt.Y("ui_language:N", title="Interface Language", sort="-x"),
-        tooltip=[alt.Tooltip("ui_language:N", title="Interface Language"),
-                 alt.Tooltip("session_accuracy:Q", title="Session Accuracy", format=".2%"),
-                 alt.Tooltip("attempts:Q", title="Word Attempts", format=","),
-                 alt.Tooltip("learners:Q", title="Learners", format=",")],
+        x=alt.X("accuracy:Q", title=metric_title,
+                scale=alt.Scale(domain=domain, nice=False), axis=alt.Axis(format=".0%")),
+        y=alt.Y("language:N", title="Learning Language", sort=accuracy["language"].tolist()),
+        opacity=alt.condition(alt.datum.language == "English", alt.value(1), alt.value(0.45)),
+        tooltip=[alt.Tooltip("language:N", title="Learning Language"),
+                 alt.Tooltip("accuracy:Q", title=metric_title, format=".2%"),
+                 alt.Tooltip("record_count:Q", title="Lesson Count", format=",")],
     ).properties(height=alt.Step(25))
+
+
+def accuracy_by_interface_chart(accuracy, metric_title, domain, english_average):
+    """Compare English accuracy across interface languages against the overall rate."""
+    accuracy_axis = alt.X("accuracy:Q", title=metric_title,
+                          scale=alt.Scale(domain=domain, nice=False), axis=alt.Axis(format=".0%"))
+    dots = alt.Chart(accuracy).mark_circle(size=130).encode(
+        x=accuracy_axis,
+        y=alt.Y("ui_language:N", title="Interface Language", sort="ascending"),
+        tooltip=[alt.Tooltip("ui_language:N", title="Interface Language"),
+                 alt.Tooltip("accuracy:Q", title=metric_title, format=".2%"),
+                 alt.Tooltip("word_attempts:Q", title="Word Attempts", format=","),
+                 alt.Tooltip("learner_count:Q", title="Learners", format=",")],
+    ).properties(height=alt.Step(25))
+    if pd.isna(english_average):
+        return dots
+
+    average = pd.DataFrame({"accuracy": [english_average]})
+    rule = alt.Chart(average).mark_rule(strokeDash=[5, 4]).encode(
+        x=accuracy_axis,
+        tooltip=alt.Tooltip("accuracy:Q", title="Overall English Accuracy", format=".2%"),
+    )
+    return rule + dots
 
 
 TIME_ORDER = ["under 1 day", "1-7 days", "1-4 weeks", "1 month+"]
@@ -118,7 +141,7 @@ def recall_by_time_chart(buckets: pd.DataFrame, language: str) -> alt.Chart:
                  alt.Tooltip("avg_recall:Q", format=".2%", title="Average Recall"),
                  alt.Tooltip("records:Q", format=",", title="Records")],
     ).properties(title=f"Forgetting Curve: {language}", height=300)
-    
+
 PRACTICE_ORDER = ["1", "2-3", "4-7", "8-15", "16+"]
 
 
@@ -135,4 +158,4 @@ def recall_by_practice_chart(practice: pd.DataFrame, language: str) -> alt.Layer
     )
     bars = base.mark_bar()
     labels = base.mark_text(dy=-8).encode(text=alt.Text("avg_recall:Q", format=".1%"))
-    return (bars + labels).properties(title=f"Recall by Practice: {language}", height=300)    
+    return (bars + labels).properties(title=f"Recall by Practice: {language}", height=300)
